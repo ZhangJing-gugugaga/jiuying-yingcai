@@ -196,11 +196,11 @@ test('overseas outlets can be created by request and import without domestic pro
     phone: '+65-0000-0000', opening: '2026-11-10',
     coords: { lat: 1.3, lng: 103.8, source: 'gps', coordinateSystem: 'WGS-84' }, photo: { id: 'file-fixture' },
   };
-  assert.throws(() => run('partnerA', 'request.submit', { type: 'newOutlet', data: {...source, countryCode: 'CN'} }), { code: 'INPUT' });
+  const domesticRequest = run('partnerA', 'request.submit', { type: 'newOutlet', data: {...source, countryCode: 'CN', name: '境内地址待补网点'} });
+ assert.equal(domesticRequest.data.province, '待补充');
   const request = run('partnerA', 'request.submit', { type: 'newOutlet', data: source });
   assert.deepEqual([request.data.countryCode, request.data.city, request.data.province, request.data.district], ['SG','新加坡','','']);
-  run('location', 'location.review', { id: request.id, decision: 'approve' });
-  const approved = run('ops', 'review.request', { id: request.id, decision: 'approve' });
+  const approved = run('manager', 'review.request', { id: request.id, decision: 'approve', note: '总管理员直审' });
   const outlet = state.outlets.find(row => row.id === approved.data.createdOutletId);
   assert.equal(outlet.countryCode, 'SG');
   assert.equal(outlet.status, 'preparing');

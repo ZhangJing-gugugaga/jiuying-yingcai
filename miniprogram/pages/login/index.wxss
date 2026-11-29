@@ -11,9 +11,15 @@
 .login-entry button,.login-methods button{margin:0;min-height:88rpx}
 .login-footer{justify-content:center}
 .login-error{margin:14rpx 0}
-.login .sms-actions{margin-top:0}
-.login .sms-code{flex:1;min-width:0}
-.login .sms-actions button{flex:0 0 auto}
+/* R01 验证码页单列布局：手机号独立一行，验证码与发送按钮同一行，主按钮全宽，错误就地显示。 */
+.login .sms-field{display:block;margin:var(--space-md) 0 0}
+.login .sms-label{display:block;color:var(--brand-deep);font-size:var(--font-body);font-weight:600;margin-bottom:var(--space-xs)}
+.login .sms-input{box-sizing:border-box;width:100%;min-height:44px;padding:0 16rpx;border:1rpx solid var(--border-strong);border-radius:var(--radius-control);background:#f9fbfe;color:var(--text);font-size:max(29rpx,15px)}
+.login .sms-code-row{display:flex;align-items:center;gap:var(--space-sm)}
+.login .sms-code-input{flex:1;min-width:0}
+.login .sms-send{flex:0 0 auto;min-width:0;width:auto;min-height:44px;margin:0;padding:0 16rpx;font-size:max(24rpx,12px);white-space:nowrap}
+.login .sms-submit{width:100%;min-height:44px;margin:var(--space-lg) 0 var(--space-xs)}
+.field-error{margin-top:var(--space-xs);color:var(--error-text);font-size:max(25rpx,13px);line-height:1.4;overflow-wrap:anywhere}
 .auth-control{display:block;min-width:0;margin:var(--space-md) 0;border:1rpx solid var(--border);border-radius:var(--radius-control);overflow:hidden;--td-input-bg-color:var(--background);--td-input-vertical-padding:16rpx;--td-input-label-text-color:var(--brand-deep);--td-input-default-text-color:var(--text);--td-input-placeholder-text-color:var(--muted)}
 .auth-submit{display:block;margin-top:var(--space-lg)}
 .staff-handoff{display:grid;gap:var(--space-sm)}
@@ -94,4 +100,8 @@
 }
 @media (max-width: 359px) {
   .activation-hero { margin-left: calc(-1 * var(--space-lg)); margin-right: calc(-1 * var(--space-lg)); }
+}
+@media (max-width: 360px) {
+  .login .sms-code-row{gap:8rpx}
+  .login .sms-send{padding:0 10rpx;font-size:max(23rpx,12px)}
 }

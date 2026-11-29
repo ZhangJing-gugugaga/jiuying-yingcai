@@ -1,0 +1,21 @@
+/* 我的身份：头像、资料行与验机表单复用登录页单列样式约定。 */
+.identity-avatar{display:flex;align-items:center;justify-content:center;width:120rpx;height:120rpx;padding:0;margin:0;border-radius:50%;background:var(--brand-soft);border:1rpx solid var(--border);overflow:hidden;flex-shrink:0}
+.identity-avatar-image{width:100%;height:100%}
+.identity-edit-input{box-sizing:border-box;min-height:44px;padding:0 16rpx;border:1rpx solid var(--border-strong);border-radius:var(--radius-control);background:#f9fbfe;color:var(--text);font-size:max(29rpx,15px)}
+.identity-rows{margin-top:var(--space-lg);display:grid;gap:var(--space-sm)}
+.identity-row{display:flex;align-items:center;gap:var(--space-sm);flex-wrap:wrap}
+.identity-label{flex:0 0 auto;color:var(--muted);font-size:var(--font-caption)}
+.identity-row .grow{min-width:0;font-size:var(--font-body);overflow-wrap:anywhere}
+.identity-switch{width:100%;min-height:44px;margin:0 0 var(--space-sm)}
+.identity-links{margin-top:var(--space-md)}
+/* 与登录页一致的单列验机表单样式 */
+.sms-field{display:block;margin:var(--space-md) 0 0}
+.sms-label{display:block;color:var(--brand-deep);font-size:var(--font-body);font-weight:600;margin-bottom:var(--space-xs)}
+.sms-input{box-sizing:border-box;width:100%;min-height:44px;padding:0 16rpx;border:1rpx solid var(--border-strong);border-radius:var(--radius-control);background:#f9fbfe;color:var(--text);font-size:max(29rpx,15px)}
+.sms-code-row{display:flex;align-items:center;gap:var(--space-sm)}
+.sms-code-input{flex:1;min-width:0}
+.sms-send{flex:0 0 auto;min-height:44px;margin:0}
+.sms-submit{width:100%;min-height:44px;margin:var(--space-lg) 0 var(--space-xs)}
+.field-error{margin-top:var(--space-xs);color:var(--error-text);font-size:max(25rpx,13px);line-height:1.4;overflow-wrap:anywhere}
+.login-entry{display:flex;align-items:center;flex-wrap:wrap;gap:4rpx 14rpx;margin-top:12rpx}
+.login-footer{justify-content:center}

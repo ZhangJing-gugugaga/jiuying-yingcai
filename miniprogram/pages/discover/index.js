@@ -2,9 +2,9 @@ const {define,fmt,api,go}=require('../../utils/page');
 const {withPublicCover,markCoverUnavailable}=require('../../utils/public-content');
 const {publicShare,groupShare}=require('../../utils/public-share');
 const sections=[
- {id:'brand',name:'集团介绍'},{id:'services',name:'五大业务'},{id:'outlets',name:'服务网点'},
+ {id:'brand',name:'集团介绍'},{id:'services',name:'六项业务'},{id:'outlets',name:'服务网点'},
  {id:'faq',name:'常见问题'},{id:'contact',name:'联系总部'},{id:'cooperation',name:'合作咨询'},
- {id:'news',name:'集团动态'},{id:'cases',name:'服务案例'},
+ {id:'news',name:'集团动态'},{id:'cases',name:'服务案例'}
 ];
 const articleSections=['brand','news','cases'];
 const primarySections=sections.filter(({id})=>['brand','services','faq','cooperation'].includes(id));
@@ -26,7 +26,7 @@ const discover=define({collections:['publicContents',{
 async renderContent(state){
  const s=state||{},serial=this._serial,section=this.data.section,contents=s.publicContents||[],render=(this._contentRender||0)+1;
  this._contentRender=render;
- const serviceRows=section==='services'?Array.from({length:5},(_,i)=>{
+ const serviceRows=section==='services'?Array.from({length:6},(_,i)=>{
   const slot=i+1,record=contents.find(x=>x.key==='service-'+slot);
   return record?{...record,slot,available:true}:{slot,available:false};
  }):[];

@@ -56,6 +56,15 @@
           </picker>
         </view>
       </view>
+      <view wx:if="{{canReview}}" class="card review-card top-gap">
+        <view class="card-title">总部初审</view>
+        <textarea class="textarea" maxlength="800" placeholder="退回请写明需补充的字段或材料；通过可填写意见" value="{{reviewNote}}" bindinput="reviewInput"></textarea>
+        <view wx:if="{{reviewError}}" class="error">{{reviewError}}</view>
+        <view class="row between top-gap">
+          <button class="outline small" data-decision="return" bindtap="reviewReport" disabled="{{reviewBusy}}">退回补件</button>
+          <button class="primary small" data-decision="approve" bindtap="reviewReport" disabled="{{reviewBusy}}">通过</button>
+        </view>
+      </view>
       <view wx:if="{{!directReturnedEdit && (displayStatus || dueDisplay)}}" class="report-status row">
         <text wx:if="{{displayStatus}}" class="badge {{displayStatusTone}}">{{displayStatus}}</text>
         <text wx:if="{{linkedVersion && linkedVersion.id!==latestSubmittedVersion.id}}" class="muted">历史月报</text>

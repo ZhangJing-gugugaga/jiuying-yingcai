@@ -1,4 +1,4 @@
-const kinds = ['location', 'support'];
+const kinds = ['location', 'support', 'enrollmentRetry'];
 const prefix = 'jyyc.localDraft.';
 const maximumAge = 2 * 60 * 60 * 1000;
 

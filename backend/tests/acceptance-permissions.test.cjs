@@ -140,7 +140,7 @@ test('settlements paginate only matching authorized reports and omit organizatio
 }));
 
 test('location application approval keeps private evidence and earlier location while the public profile stays unchanged', () => withServer(async f => {
-  const [owner, other, specialist, ops, finance, regional, visitor] = await Promise.all(['partnerA', 'partnerB', 'location', 'ops', 'finance', 'regional', 'public'].map(f.login));
+  const [owner, other, specialist, ops, finance, regional, visitor, manager] = await Promise.all(['partnerA', 'partnerB', 'location', 'ops', 'finance', 'regional', 'public', 'manager'].map(f.login));
   const coords = { lat: 28.26, lng: 113.22, source: 'gps', coordinateSystem: 'GCJ-02', accuracy: 10 };
   const publicCoords = { lat: 28.29, lng: 113.23, coordinateSystem: 'GCJ-02' };
   await f.apply(ops, 'public.profile', { outlet: 'cs', title: '公开服务点', description: '公开服务介绍', services: ['公开服务'], address: '公开营业地址', publicCoords, published: true, reason: '授权公开' });
@@ -150,18 +150,17 @@ test('location application approval keeps private evidence and earlier location 
   const photo = await f.data('/files', owner, { name: 'location.png', type: 'image/png', base64: pixels }, 201);
   const change = await f.apply(owner, 'request.submit', { type: 'locationChange', outlet: 'cs', data: { address: '新营业地点', coords, photo, reason: '位置变更核验' } });
   const requestPath = '/collections/requests/' + change.id;
-  assert.equal((await f.command(ops, 'review.request', { id: change.id, decision: 'approve' })).status, 409);
+  // 新版：位置专员与运营均不读取或审批业务申请，总管理员直审
+  assert.equal((await f.command(ops, 'review.request', { id: change.id, decision: 'approve' })).status, 403);
+  assert.equal((await f.request(requestPath, specialist)).status, 403);
   assert.deepEqual((await f.data(outletPath, owner)).coords, before.coords);
   for (const token of [other, regional, visitor, ops, finance]) {
     assert.equal((await f.request('/files/' + photo.id, token)).status, 403);
   }
-  assert.ok((await f.request('/files/' + photo.id, specialist)).bytes.length > 0);
-  assert.deepEqual((await f.data(requestPath, specialist)).data.coords, coords);
-  assert.equal((await f.data(requestPath, ops)).data.coords, undefined);
-  assert.equal((await f.data(requestPath, ops)).data.photo, undefined);
-  await f.apply(specialist, 'location.review', { id: change.id, decision: 'approve' });
-  await f.apply(ops, 'review.request', { id: change.id, decision: 'approve' });
-  assert.equal((await f.command(ops, 'review.request', { id: change.id, decision: 'approve' })).status, 409);
+  assert.ok((await f.request('/files/' + photo.id, manager)).bytes.length > 0);
+  assert.deepEqual((await f.data(requestPath, manager)).data.coords, coords);
+  await f.apply(manager, 'review.request', { id: change.id, decision: 'approve', note: '总管理员直审迁址' });
+  assert.equal((await f.command(manager, 'review.request', { id: change.id, decision: 'approve' })).status, 409);
   const after = await f.data(outletPath, owner);
   assert.deepEqual(after.coords, coords);
   assert.equal(after.locationHistory.length, before.locationHistory.length + 1);

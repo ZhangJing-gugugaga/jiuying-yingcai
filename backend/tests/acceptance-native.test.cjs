@@ -762,25 +762,25 @@ test('location reminders open the exact verification month or the application re
     },
   })).result;
   const prior = api.session();
-  await api.login('location');
-  await api.command('location.review', { id: request.id, decision: 'exception', note: '请补充现场证明' });
+  await api.login('manager');
+  await api.command('review.request', { id: request.id, decision: 'supplement', note: '请补充现场证明', publicNote: '请补充现场证明' });
   wx.setStorageSync('jyyc.session', prior);
   const inbox = page('messages');
   await inbox.onShow();
-  const openMessage = async id => {
-    const message = inbox.data.state.messages.find(row => row.target === 'location' && row.recordId === id);
+  const openMessage = async (id, target) => {
+    const message = inbox.data.state.messages.find(row => row.target === target && row.recordId === id);
     assert.ok(message);
     await inbox.open(tap({ id: message.id }));
     return new URL(calls.filter(call => call.navigateTo).at(-1).navigateTo, 'http://local');
   };
-  const verificationLink = await openMessage(verification.id);
+  const verificationLink = await openMessage(verification.id, 'location');
   assert.equal(verificationLink.pathname, '/pages/location/index');
   assert.equal(verificationLink.searchParams.get('month'), '2026-10');
   const linkedPage = page('location', Object.fromEntries(verificationLink.searchParams));
   await linkedPage.onShow();
   assert.equal(linkedPage.data.history[0].id, verification.id);
 
-  const requestLink = await openMessage(request.id);
+  const requestLink = await openMessage(request.id, 'requests');
   assert.equal(requestLink.pathname, '/pages/requests/index');
   const linkedRequest = page('requests', Object.fromEntries(requestLink.searchParams));
   await linkedRequest.onShow();
@@ -801,7 +801,7 @@ test('location-change form never reuses evidence across two authorized outlets',
   assert.equal(app.store.load().requests.length, 0);
 }));
 
-test('location-change request waits for the new coordinates and requires retry on failure', () => nativeRun(async ({app,wx}) => {
+test('location-change request waits for in-progress GPS and can submit address-only after failure', () => nativeRun(async ({app,wx}) => {
   const requests = page('requests', {type:'locationChange',outlet:'zz'});
   await requests.onShow();
   requests.input({...tap({field:'reason'}),detail:{value:'隔离验证地址更新'}});
@@ -820,18 +820,15 @@ test('location-change request waits for the new coordinates and requires retry o
   }
   assert.match(requests.data.error,/未获得定位/);
   assert.equal(requests.data.coords,null);
-  await requests.submit();
-  assert.equal(app.store.load().requests.length,0);
-  wx.getLocation = options => options.success({latitude:28.45,longitude:113.05,accuracy:7});
-  await requests.locate(tap({manual:'false'}));
+  // R04 新版：定位失败后仍可按地址提交，点位交由总管理员核对。
   await requests.submit();
   const [record]=app.store.load().requests;
   assert.equal(record.outlet,'zz');
-  assert.equal(record.data.coords.lat,28.45);
+  assert.equal(record.data.coords,undefined);
   assert.equal(record.data.photo.id,photoId);
 }));
 
-test('location-change request waits for replacement photo and requires retry on failure', () => nativeRun(async ({app,wx}) => {
+test('location-change request waits for in-progress photo and can submit address-only after failure', () => nativeRun(async ({app,wx}) => {
   const requests = page('requests', {type:'locationChange',outlet:'zz'});
   await requests.onShow();
   requests.input({...tap({field:'reason'}),detail:{value:'隔离验证地址更新'}});
@@ -853,14 +850,12 @@ test('location-change request waits for replacement photo and requires retry on 
   }
   assert.match(requests.data.error,/照片读取失败/);
   assert.equal(requests.data.photo,null);
+  // R04 新版：照片读取失败后仍可按地址提交，由总管理员核对。
   await requests.submit();
-  assert.equal(app.store.load().requests.length,0);
-  wx.getFileSystemManager=filesystem;
-  await requests.photo();
-  const newId=requests.data.photo.id;
-  assert.notEqual(newId,originalId);
-  await requests.submit();
-  assert.equal(app.store.load().requests[0].data.photo.id,newId);
+  const [record]=app.store.load().requests;
+  assert.equal(record.outlet,'zz');
+  assert.equal(record.data.photo,undefined);
+  assert.ok(record.data.coords);
 }));
 
 test('expired session from a write redirects once and cannot persist the command', () => nativeRun(async ({ app, calls }) => {

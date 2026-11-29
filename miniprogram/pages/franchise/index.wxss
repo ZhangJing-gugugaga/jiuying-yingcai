@@ -1,0 +1,11 @@
+/* 加盟付款与总部审批：订单卡、金额与款项申请行。 */
+.franchise-banner{display:grid;gap:var(--space-sm)}
+.franchise-order{margin-top:var(--space-md)}
+.franchise-amount{margin-top:var(--space-xs);color:var(--brand-deep);font-size:var(--font-metric);font-weight:700}
+.franchise-order .detail-rows{margin-top:var(--space-sm)}
+.franchise-order .detail-row{color:var(--muted);font-size:var(--font-caption)}
+.fund-row{margin-top:var(--space-sm);padding-top:var(--space-sm);border-top:1rpx solid var(--border);display:grid;gap:var(--space-2xs)}
+.franchise-inline-form{margin-top:var(--space-sm);background:var(--surface-muted)}
+.franchise-textarea{box-sizing:border-box;min-height:120rpx;padding:16rpx;border:1rpx solid var(--border-strong);border-radius:var(--radius-control);background:#f9fbfe;color:var(--text);font-size:max(28rpx,14px);width:100%}
+.mock-pay{margin-top:var(--space-md);border:1rpx solid var(--warning-text)}
+.mock-pay .actions{flex-wrap:wrap}

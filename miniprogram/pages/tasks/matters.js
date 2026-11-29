@@ -151,7 +151,9 @@ function mattersPage(initialSection='tasks'){
       if(this.data.section==='records'&&!this.data.isPublic)return this.loadRecordPage(true);
       const notices=this.data.section==='notices'||this.data.isPublic;
       const serial=this._serial;
-      const canReadTasks=this.data.session?.role==='partner';
+      // R06 移动审批：一级管理员（ops）与总管理员（manager）按个人分派读取待办。
+      const role=this.data.session?.role;
+      const canReadTasks=role==='partner'||role==='manager'||role==='ops';
       const unreadPromise=notices&&this.data.statusFilter==='unread'
         ? Promise.resolve({items:state.messages,total:this.data.pagers.messages?.total})
         : api.collection('messages',{status:'unread',limit:notices?1:50}).catch(()=>null);
@@ -332,7 +334,7 @@ function mattersPage(initialSection='tasks'){
     },
     openLocation(){
       const month=this.data.state?.today?.slice(0,7);
-      if(month&&this.data.session&&this.data.session.role!=='public')go('location',api.query({month,outlet:this.data.scopeOutlet||undefined}));
+      if(month&&this.data.session?.role==='partner')go('location',api.query({month,outlet:this.data.scopeOutlet||undefined}));
     }
   });
 }

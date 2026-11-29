@@ -124,9 +124,19 @@ async function seedOnboarding(dbPath){
     const qr=await upload(manager,'onboarding-qr','隔离收款示意.png',poster);
     await request('/onboarding/config',{qrFileId:qr.id,payee:'九盈英才试用收款主体（无真实付款）',confirmed:true},manager.token);
     const proof=await upload(applicant,'onboarding-proof','加盟付款试用截图.png',receipt);
-    const record=await request('/onboarding/applications',{...trialApplicant,fileId:proof.id,qrFileId:qr.id,
-      note:'三角色试用。请退回核对付款时间，再补交图片并审批。'},applicant.token);
-    return {id:record.id,subject:applicant.subject};
+    // 新版已停止截图加盟新申请：试用样本按存量待审单直接建档，保持原凭证办理链。
+    const db=trial.app.store.db;
+    const subject=db.prepare("SELECT subject FROM sessions WHERE actor='public' ORDER BY rowid DESC LIMIT 1").get().subject;
+    const id='join-'+randomUUID(),now=new Date().toISOString();
+    db.prepare('INSERT INTO onboarding_applications(id,applicant_subject,name,mobile,organization,status,version,qr_file_id,payee,file_id,applicant_note,submitted_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      .run(id,subject,trialApplicant.name,trialApplicant.mobile,trialApplicant.organization,'pending',1,qr.id,
+        '九盈英才试用收款主体（无真实付款）',proof.id,'三角色试用。请退回核对付款时间，再补交图片并审批。',now);
+    db.prepare('UPDATE onboarding_files SET application_id=? WHERE file_id=?').run(id,proof.id);
+    const message={id:'msg-'+randomUUID(),owner:subject,status:'unread',read:false,target:'join',recordId:id,
+      title:'加盟申请待补件',body:'请查看总部意见并补交付款截图',createdAt:now};
+    db.prepare('INSERT INTO messages(id,owner,status,data,created_at) VALUES(?,?,?,?,?)')
+      .run(message.id,subject,message.status,JSON.stringify(message),now);
+    return {id,subject};
   }finally{await trial.stop();}
 }
 

@@ -379,6 +379,8 @@ button.home-tool:not([size="mini"]) {
 .home-service.violet { --tile-bg: #eeeaff; --tile-icon: #594ac2; }
 .home-service.gold { --tile-bg: #fcf1e2; --tile-icon: #a15408; }
 .home-service.green { --tile-bg: #e5f6ee; --tile-icon: #107652; }
+.home-service.red { --tile-bg: #fdeceb; --tile-icon: #a04336; }
+.home-services-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .home-content-status { margin: 10rpx 0; color: var(--muted); font-size: var(--font-caption); }
 .home-network {
   position: relative;
@@ -501,3 +503,9 @@ button.home-tool:not([size="mini"]) {
 @media (max-width: 299px) {
   .home-services-five { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.student-services-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12rpx; }
+.student-services-six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.student-services-five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.student-services button.home-service { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 8rpx; width: 100%; min-width: 0; min-height: max(120rpx, 44px); margin: 0; padding: 12rpx 4rpx; border-radius: 16rpx; }
+.student-services .home-service-title { font-size: max(24rpx, 12px); line-height: 1.35; text-align: center; }
+.student-services .home-service-summary { font-size: max(21rpx, 10px); color: var(--muted); text-align: center; }

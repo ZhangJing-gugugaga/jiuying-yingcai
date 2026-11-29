@@ -2,6 +2,8 @@
 
 [OpenAPI 3.1](openapi.json)列出 V3.4.4 接口。部分新增入口只登记方法和响应类型，字段及授权边界参见本文和[服务端路由](../backend/server/index.cjs)。
 
+下表为已实现接口。新版需要扩展个人身份和资料、主体加盟订单、网点招生及学员报名授权，详见[源码差距与对应任务](handoff/06-需求编号追溯.md#新版流程与旧需求的对应关系)。现有账单支付、负责人导入及培训接口供对照，待新接口实现后补入契约。
+
 所有JSON成功{data,requestId}、失败{error:{code,message},requestId}，Bearer资源权限由服务端判定。命令POST /api/commands，{command,payload}，Idempotency-Key为8—128字符；同subject同键同请求重放，载荷变化409，当前授权重查。金额CNY元输入、最多两位小数，整数分运算；null不是0。
 
 | 路径 | 用途与字段 |
@@ -24,6 +26,51 @@
 | POST /api/files / GET /api/files/{id} | 上传私有图片，单张上限 5 MiB。支持使用 `name`、`type`、`file` 的 multipart 表单，以及使用 `name`、`type`、`base64` 的兼容 JSON。下载按附件权限校验，返回文件字节。 |
 | GET /health | 数据库与运行模式；productionReady不得据此推定上线 |
 | GET /api/operations/health | manager专用，metrics数值、数据库quick_check、审计链验证及externalMode |
+
+### 新版三方流程接口（R01–R07，迁移 034–037）
+
+以下为本轮新增入口。除渠道回调外都需要 Bearer 会话；成员内容与工作区入口在**个人资料未补齐**时统一返回 403 `PROFILE_INCOMPLETE`（请先完成手机号验证并补齐邮箱）。开发 Mock 模式下 dev 登录、访客、激活与密码登录会自动补齐资料，生产环境按新版规则强制补齐。短信登录响应附带 `profileGate{phoneVerified}`。
+
+| 路径 | 用途与字段 |
+|---|---|
+| GET /api/identity | 本人资料门禁与身份：`complete,phoneVerified,emailFilled,nickname,avatarFileId,email,phoneMasked,partner{ownerId,organization,accountStatus,imported},staff{id,role,name}` |
+| POST /api/identity/profile | 修改本人资料：nickname（≤40字）、avatarFileId（本人上传附件）、email（格式校验、免验证码）；返回同 GET |
+| POST /api/identity/phone/send | 已登录会话验机/换号：{mobile}，60秒限流，Mock 返回 devCode |
+| POST /api/identity/phone/verify | {challengeId,code,mobile}；标记 phoneVerified；mobile 与账号登记号不同即换号：保留 ownerHistory、bump bindingVersion、返回新 token；号码被占用返回 409 DUPLICATE（交总部核对） |
+| POST /api/identity/switch | {actor} 切换到本人另一已授权身份（员工↔加盟商），返回新会话及资料门禁 |
+| GET /api/franchise/plan / POST | 统一加盟费；POST 仅 manager：{amountCents 正整数分,reason}，历史版本留痕 |
+| POST /api/franchise/import/preview / commit | manager 导入名册 rows[{organization,managerName,mobile}]；预览输出主体匹配/新增、重复手机号、待审冲突；commit 创建主体档案与负责人账号（未开通主体账号 pending+imported，已开通沿用 active） |
+| GET /api/franchise/imports | manager 查看导入批次 |
+| GET /api/franchise/orders | 本人主体订单（含撤权后只读回查：个人身份按已验证手机号匹配）或 manager 全量（status/owner/q 筛选）；附 `entitlement{present,revoked,opened}` |
+| GET /api/franchise/orders/{id} | 原单详情：金额分、status（pending_payment→paid_pending_confirm→confirmed）、lockedUntil、fundRequests、trail |
+| POST /api/franchise/orders | 本人创建锁价订单（Idempotency-Key 必填）；同主体在途订单返回 `existing:true`；锁价 24h，过期后按当前价新建（补02） |
+| POST /api/franchise/orders/{id}/pay | 传 `{simulation?}` 和 Idempotency-Key。锁价期内新支付意图先查过期尝试，渠道确认未付并关闭后在原单按原价生成新 paymentId。旧键仍指向旧支付尝试。其他付款人不能复用该尝试的支付参数。 |
+| POST …/pay/simulate / pay/query / pay/cancel | 模拟仅在隔离环境可用。查单和关闭可传 `{paymentId}` 指定原尝试，省略时查原单当前尝试。渠道未明或处理中保留待核。关闭支付在锁价内保留业务单，锁价到期且明确未付才以现价重建。 |
+| POST /api/franchise/admin/orders/{id}/confirm | manager 确认到账：订单 confirmed、该主体 imported 账号全部激活、双方站内通知。兼任该主体的 manager 返回 403 AVOIDANCE_REQUIRED（补03） |
+| POST /api/franchise/orders/{id}/requests | 本人从原单发起 {type:'reconcile'\|'refund',amountCents?,reason}（Idempotency-Key 必填）；一笔订单同时仅一笔处理中申请 |
+| POST /api/franchise/admin/requests/{id}/review | manager {decision approve\|return,note}；两端同单一次生效 |
+| GET /api/franchise/admin/payment-exceptions?status=open\|resolved\|all | 总管理员及财务查看原单、渠道交易、整数分、最新异常退款 `refund` 及核销凭据 `resolutionEvidence`。 |
+| POST /api/franchise/admin/payment-exceptions/{id}/refund | 独立总管理员以 `{}` 发起原交易全额原路退款，重复办理复用处理中或成功的退款号。历史正式渠道已退款声明须传 `{refundId}`，服务端用原商户退款单号查询渠道，校验原交易、商户、币种、金额和成功状态。返回退款视图。 |
+| POST /api/franchise/admin/payment-exceptions/{id}/resolve | 独立总管理员提交 `{decision,note}`。refunded 须匹配成功退款凭据。credited 须查清同主体的其他支付尝试并补记原账。dismissed 须证明同一渠道交易已计入原有效订单。证据不足返回 409 并保留待办。异常退款计入原单 exceptionRefundAmountCents，正常加盟费退款计入 refundAmountCents。 |
+| POST /api/franchise/admin/requests/{id}/refund | 总部办理渠道退款（mock 需再 simulate）；GET /api/franchise/admin/refunds/{id} 查单，POST …/simulate {outcome} 模拟 |
+| POST /api/franchise/payments/notify | 微信渠道回调；同一统一入口也承接服务费通知。迟到成功登记待核对异常，不自动入账；未决异常期间禁止建单/预支付 |
+| GET /api/catalog | 项目与课程：manager 全量（含草稿、applicableOutlets）；成员按 `outlet=` 取已发布课程，不可报名网点 409 |
+| POST /api/catalog/programs[/…/status] | manager 建项目 draft→published→archived |
+| POST /api/catalog/courses[/…/status] | manager 建课程（materials{required[],optional[]}，发布时设 applicableOutlets） |
+| POST /api/catalog/courses/{id}/materials | manager 修改当前课程材料清单 {materials{required[],optional[]},reason}，版本+1并审计；退回中的报名原单按新清单提示补件 |
+| GET /api/enrollments | 学员本人记录；授权负责人按**个人** `outletScope` 返回 `scope:'partner'` 与 `firstApprovedOutlet`（首家获批解锁，否则 409 `ENROLLMENT_LOCKED`）；未配置范围为 null（沿用全部网点），显式空数组表示无授权；改派后的个人运营返回 `scope:'assignee'`；manager 全量 |
+| POST /api/enrollments | 学员报名 {outletId,programId,courseId,name,note?,materials:[{requirement,fileIds}]}（兼容 materialFileIds；Idempotency-Key 必填）；邮箱缺失或未验机 403 `PROFILE_INCOMPLETE`；同人同店同课处理中返回原单 `existing:true`；必传材料按 requirement 逐项校验，缺项 409；保存已验手机号 |
+| GET /api/enrollments/{id} | 原单详情（含 history 版本、materials、returnNote、assignee、assigneeHistory）；个人网点范围外返回 404 |
+| POST /api/enrollments/{id}/withdraw | 学员审批前撤回（可换课程重报） |
+| POST /api/enrollments/{id}/resubmit | 本人在退回原单提交 `{expectedVersion?,name?,note?,materials:[{requirement,fileIds}]}` 和 Idempotency-Key，按材料项保存 PDF 或图片。响应丢失后，相同意图重放得到同一版本。改姓名或分组沿用旧键返回 IDEMPOTENCY_CONFLICT，持过期版本发起新写入返回 VERSION_CONFLICT。 |
+| POST /api/enrollments/{id}/review | 个人网点范围内负责人/改派经办人/manager {action:'return'\|'approve'\|'cancelApprove'\|'cancelReject',note}；通过关联唯一培训记录；个人运营未受派 403 `PENDING_ASSIGNMENT` |
+| POST /api/enrollments/{id}/reassign | manager 改派待审/退回/取消申请 {assigneeSubject,reason}；接收人须为已激活个人运营或本主体有该网点授权的负责人；写入 assignee/assigneeHistory 并生成个人待办 |
+| POST /api/enrollments/{id}/cancel | 学员对已通过报名申请取消，交负责人处理 |
+| POST /api/enrollment-materials | 学员上传报名材料 {name,type,base64,purpose:'enrollment-material'}，PNG/JPEG/WebP/PDF ≤5MB |
+| 网点申请（命令） | `request.submit` newOutlet：仅需 name+address（省市区、点位可选填，找不到点位可只交地址），photo/opening/phone 可选；`outletRecheck`（manager 发起，原 ID 补审历史网点）；`review.request` 对 newOutlet/locationChange/outletRecheck 由 **manager 直审**（ops 403），批准即 `approvedAt` 落地、开放招生；迁址待审暂停新报名 |
+| 网点停关业 | outlet.status 或 statusChange 审批为 paused/closed 时，服务端同事务作废该网点 pending/returned/cancel_requested/**approved** 报名并通知学员，既有培训记录与历史保留；恢复后重新判断资格 |
+
+新增错误码：`PROFILE_INCOMPLETE`（资料门禁）、`FRANCHISE_REVOKED`（退款成功撤权后主体写操作与工作区，原付款单仍可查）、`AVOIDANCE_REQUIRED`（补03 兼任回避）、`PAY_EXPIRED`/`PAYMENT_IN_PROGRESS`/`PAYMENT_RECONCILIATION_REQUIRED`（锁价、在途与未决渠道异常）、`ENROLLMENT_LOCKED`（首家网点获批前学员申请入口）、`PENDING_ASSIGNMENT`（个人运营未受派）。补01：渠道退款核实成功即收回该主体全部负责人权限（会话失效、旧表单写请求 403、在营网点暂停新报名、待审报名由 manager 改派给已激活个人运营，原 ID 在新经办待办出现并由其完成） 。内容栏目 `service-1`…`service-6` 按确认稿第 7 节顺序对应六项业务（民航全产业链人才培养、维修维护服务、科技成果转化、低空经济产业服务、数字经济与电商直播、航空文化与资产运营），首页与集团页读取同一已发布版本。
 
 独立集合列表先校验访问范围，具有明确状态集合的查询再校验 `status`。省略、空值及 `all` 查全部。没有匹配记录时成功返回空列表，传入与该集合无关的状态返回 HTTP 400。指定 `includeStatusOptions=true` 时，有明确状态集合可返回可选值 `data.statusOptions`。审计等无此筛选的集合省略该字段。请求列表中的 `scope=location` 将结果限定为新增网点、位置变更，统计和分页使用同一范围。网点列表中的 `scope=public` 沿用原有公开投影。旧 `/api/state` 仍支持同一状态跨集合查询。
 

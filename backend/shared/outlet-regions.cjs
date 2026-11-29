@@ -32,16 +32,19 @@ function validPublicCoordinates(value, code) {
     value.coordinateSystem === coordinateSystem(code);
 }
 
-function administrativeArea(record, text) {
+function administrativeArea(record, text, optional = false) {
   const input = record.countryCode;
   const code = input === undefined || input === "" ? "CN" : countryCode(input);
   if (!code) throw Object.assign(new Error("请填写有效的国家或地区代码"), { code: "INPUT", status: 400 });
   const domestic = code === "CN";
+  const areaText = (value, label) => optional && (value === undefined || value === null || value === "")
+    ? "待补充"
+    : text(value, label);
   return {
     ...(input ? { countryCode: code } : {}),
-    province: domestic ? text(record.province, "省") : "",
-    city: text(record.city, "城市"),
-    district: domestic ? text(record.district, "区县") : "",
+    province: domestic ? areaText(record.province, "省") : "",
+    city: areaText(record.city, "城市"),
+    district: domestic ? areaText(record.district, "区县") : "",
   };
 }
 

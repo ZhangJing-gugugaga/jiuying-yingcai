@@ -13,10 +13,9 @@
       <button class="link" bindtap="refresh">重试</button>
     </view>
     <view wx:if="{{guest && formMode==='choose' && !showRecovery}}" class="card join-section join-intro">
-      <view class="join-intro-mark" aria-hidden="true"><t-icon name="user-add" size="44rpx"/></view>
-      <view class="section-title">首次申请加盟</view>
-      <view class="muted">查看集团收款信息，按要求上传付款截图并提交总部审核。</view>
-      <button class="primary" bindtap="startApplication" disabled="{{busy}}">开始申请</button>
+      <view class="section-title">加盟办理方式</view>
+      <view class="muted">新版加盟由总部导入名册后，负责人用本人手机号登录并在线支付加盟费。如尚未接到总部通知，请联系总部；已有申请可在此查询进度或补交原付款截图。</view>
+      <button class="outline" bindtap="contact" disabled="{{busy}}">联系总部</button>
     </view>
     <view wx:if="{{record}}" class="card join-section join-record join-record-{{record.status}}">
       <view class="join-record-head">

@@ -3,6 +3,7 @@
   "enablePullDownRefresh": true,
   "usingComponents": {
     "t-badge": "/vendor/tdesign/badge/badge",
+    "t-cell": "/vendor/tdesign/cell/cell",
     "t-icon": "/vendor/tdesign/icon/icon"
   }
 }

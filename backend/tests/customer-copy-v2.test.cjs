@@ -59,7 +59,7 @@ test('production native templates physically omit developer identities and payme
  t.after(()=>{assert.equal(path.dirname(fs.realpathSync(out)),fs.realpathSync(parent));fs.rmSync(out,{recursive:true,force:true});});
  const result=build({environment:'production',target:'device',out,appId:'wx1234567890abcdef',apiBase:'https://miniprogram-acceptance.example.test'});
  assert.equal(result.developmentRemoved,true);
- assert.equal(result.checks.pages,22);
+ assert.equal(result.checks.pages,26);
  assert.ok(result.checks.routeManifest.routes.includes('pages/join/index'));
  assert.ok(result.checks.routeManifest.routes.includes('pages/training/index'));
  assert.ok(fs.existsSync(path.join(out,'pages/training/index.wxml')));

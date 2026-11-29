@@ -146,7 +146,7 @@ function paymentService(store, env, identity, fetcher) {
    if(b&&mode==='real') store.transaction(()=>audit({...b,channel},'payment.merchant.rejected',requestId,who.subject,{code:error.code}));
    throw error;
   }
-  const openid = mode==='real'&&channel==='wechat' ? identity.openid(who.actor) : null;
+  const openid = mode==='real'&&channel==='wechat' ? identity.openid(who) : null;
   const payerHash = hash(openid||('account:'+who.actor));
   let record;
   store.transaction(()=>{

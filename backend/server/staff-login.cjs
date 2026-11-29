@@ -232,8 +232,8 @@ function staffLogin(store, auth, env, fetcher = fetch) {
         checkBinder();
         core.check(!binding || binding.actor === flow.actor, 'IDENTITY_BOUND', '该微信已绑定另一总部账号，请联系总管理员', 409);
         db.prepare('DELETE FROM identity_bindings WHERE provider=? AND actor=?').run(provider, flow.actor);
-        db.prepare('INSERT INTO identity_bindings VALUES(?,?,?,?,?,?)')
-          .run(provider, externalHash, flow.actor, flow.binding_version, encrypt(result.openid), new Date().toISOString());
+        db.prepare('INSERT INTO identity_bindings(provider,external_hash,actor,binding_version,encrypted_id,created_at,subject) VALUES(?,?,?,?,?,?,?)')
+          .run(provider, externalHash, flow.actor, flow.binding_version, encrypt(result.openid), new Date().toISOString(), flow.actor);
         auth.event(flow.actor, 'auth.staff.wechat.bound', {requestId});
         return {wechatBound: true};
       }

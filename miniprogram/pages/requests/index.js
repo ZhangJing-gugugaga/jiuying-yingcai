@@ -1,11 +1,11 @@
 const {define,go,api,fmt}=require('../../utils/page');
 const {workContactBehavior}=require('../../utils/work-contacts');
 const types=[
-  {id:'newOutlet',name:'新增网点',materials:'网点资料、开业日期、地图位置和现场照片'},
+  {id:'newOutlet',name:'新增网点',materials:'网点名称和详细地址必填，地图点位选填，首次无需现场照片'},
   {id:'statusChange',status:'paused',name:'暂停营业',materials:'生效日期和暂停原因'},
   {id:'statusChange',status:'open',name:'恢复营业',materials:'生效日期和恢复原因'},
   {id:'statusChange',status:'closed',name:'关闭网点',materials:'生效日期和关闭原因'},
-  {id:'locationChange',name:'变更网点位置',materials:'新地址、地图位置、现场照片和变更原因'},
+  {id:'locationChange',name:'变更网点位置',materials:'新地址必填，地图点位与现场照片选填'},
   {id:'pauseFee',name:'申请暂停收费',materials:'暂停收费的起止日期和原因'},
   {id:'accountChange',change:'manager',name:'变更负责人',materials:'新负责人姓名、手机号和变更原因'},
   {id:'accountChange',change:'mobile',name:'变更登记手机号',materials:'新手机号和变更原因'},
@@ -24,13 +24,21 @@ function groupTypes(options){
 }
 const promptOutlet={id:'',name:'请选择申请网点',selectionName:'请选择申请网点'};
 const initialForm=()=>({name:'',countryCode:'',province:'',city:'',district:'',address:'',phone:'',opening:'',from:'',to:'',reason:'',note:'',status:'paused',effectiveDate:fmt.date(),month:fmt.month(-1),managerName:'',mobile:''});
+function canReviewRequest(row,session){
+  if(!row||row.status!=='pending')return false;
+  const role=session?.role;
+  if(role==='manager')return ['newOutlet','locationChange','outletRecheck','accountChange'].includes(row.type);
+  if(role==='ops')return row.type==='statusChange';
+  if(role==='finance')return ['pauseFee','exemptException'].includes(row.type);
+  return false;
+}
 function canApplyPauseFee(row){
   return row.type==='statusChange'&&row.data?.status==='paused'&&Boolean(row.outlet)&&['pending','approved'].includes(row.status);
 }
 function canApplyPauseBusiness(row,outlets){
   return row.type==='pauseFee'&&['pending','approved'].includes(row.status)&&outlets.some(outlet=>outlet.id===row.outlet&&outlet.status==='open');
 }
-Page(define({collections:['outlets',{name:'requests',filters(){return {status:this.data.statusFilter,outlet:this.query.filterOutlet};}}],data:{viewMode:'list',statusFilter:'all',historyId:'',historyRows:[],historyError:'',historyLoading:false,historyMore:false,historyOffset:0,types,type:'newOutlet',typeIndex:0,boundOutlet:'',outlets:[],outletIndex:0,requestRows:[],currentManager:'',form:initialForm(),applicable:true,coords:null,photo:null,preview:'',locating:false,uploadingPhoto:false},
+Page(define({collections:['outlets',{name:'requests',filters(){return {status:this.data.statusFilter,outlet:this.query.filterOutlet};}}],data:{viewMode:'list',statusFilter:'all',historyId:'',historyRows:[],historyError:'',historyLoading:false,historyMore:false,historyOffset:0,types,type:'newOutlet',typeIndex:0,boundOutlet:'',outlets:[],outletIndex:0,requestRows:[],currentManager:'',form:initialForm(),applicable:true,coords:null,photo:null,preview:'',locating:false,uploadingPhoto:false,reviewNote:'',reviewBusy:false,reviewError:''},
 load(q){
   this._entryOutlet=!q.id&&q.type!=='newOutlet'&&(q.outlet&&q.outlet!=='all'?q.outlet:q.filterOutlet)||'';
   const boundOutlet=q.type==='locationChange'&&!q.filterOutlet?'':this._entryOutlet;
@@ -67,6 +75,7 @@ async loaded(s){
     typeText:['statusChange','accountChange'].includes(row.type)?types.find(t=>t.id===row.type&&(row.type==='statusChange'?t.status===row.data?.status:t.change===(row.data?.change||'manager')))?.name||row.typeText:row.typeText,
     outletName:row.data?.name||(row.outletName!==row.outlet&&row.outlet?row.outletName:''),
     submittedText:fmt.timeText(row.createdAt),result:row.review,canApplyPauseFee:canApplyPauseFee(row),
+    canReview:canReviewRequest(row,api.session()),
     progress:row.progress,progressMonth:fmt.monthText(row.progress?.month),
     canApplyPauseBusiness:canApplyPauseBusiness(row,outlets)
   }));
@@ -231,6 +240,23 @@ async photo(){
   }catch(e){if(scope===this._captureScope)this.setData({error:e.message});}
   finally{if(scope===this._captureScope)this.setData({uploadingPhoto:false});}
 },
+  async reviewRequest(e){
+    const decision=e.currentTarget.dataset.decision;
+    const id=e.currentTarget.dataset.id||this.data.historyId;
+    const note=(this.data.reviewNote||'').trim();
+    if(!id||this.data.reviewBusy)return;
+    if(decision==='return'&&!note)return this.setData({reviewError:'退回请写明需补充的字段或材料'});
+    this.setData({reviewBusy:true,reviewError:''});
+    try{
+      await api.command('review.request',{id,decision,note});
+      wx.showToast?.({title:decision==='approve'?'已通过':'已退回',icon:'none'});
+      this.setData({reviewNote:''});
+      await this.onShow();
+    }catch(error){this.setData({reviewError:error.message});}
+    finally{this.setData({reviewBusy:false});}
+  },
+  reviewInput(e){this.setData({reviewNote:e.detail.value});},
+  clearReviewError(){if(this.data.reviewError)this.setData({reviewError:''});},
 async supplement(e){
   if(this.data.busy)return;
   const r=this.data.state.requests.find(x=>x.id===e.currentTarget.dataset.id);
@@ -253,14 +279,21 @@ async supplement(e){
 },
 async submit(){if(this.data.viewMode!=='form'||this.data.loading||this.data.busy||this._discardPrompt||this.data.locating||this.data.uploadingPhoto)return;const d={...this.data.form};if(this.data.supplementId&&!d.reason.trim())return this.setData({error:'请填写补充说明。'});const type=this.data.type,outlet=this.data.outlets[this.data.outletIndex]?.id;let data;
 if(type==='newOutlet'){
+  // R04 新版首次提交：仅网点名称与详细地址必填；点位、照片、开业日期、电话与省市区均为可选。
   const countryCode=d.countryCode?.trim().toUpperCase()||'';
   if(countryCode&&!/^[A-Z]{2}$/.test(countryCode))return this.setData({error:'请填写两位国家或地区代码。'});
-  const fields=['name','city','address','phone','opening'];
-  if(!countryCode||countryCode==='CN')fields.push('province','district');
-  if(fields.some(k=>!d[k]?.trim())||!this.data.coords||!this.data.photo)return this.setData({error:'请填写网点资料、确认地图位置并上传现场照片。'});
-  data={...d,countryCode,coords:this.data.coords,photo:this.data.photo};
+  if(!d.name?.trim()||!d.address?.trim())return this.setData({error:'请填写网点名称和详细地址。'});
+  data={name:d.name.trim(),address:d.address.trim(),note:d.note?.trim()||'',
+    ...(countryCode?{countryCode}:{}),
+    ...(d.province?.trim()?{province:d.province.trim()}:{}),
+    ...(d.city?.trim()?{city:d.city.trim()}:{}),
+    ...(d.district?.trim()?{district:d.district.trim()}:{}),
+    ...(d.phone?.trim()?{phone:d.phone.trim()}:{}),
+    ...(d.opening?.trim()?{opening:d.opening.trim()}:{}),
+    ...(this.data.coords?{coords:this.data.coords}:{}),
+    ...(this.data.photo?{photo:this.data.photo}:{})};
 }
-else {if(!outlet||this.data.boundOutlet&&this.data.boundOutlet!==outlet)return this.setData({error:'请选择申请网点。'});if(!d.reason.trim())return this.setData({error:'请填写申请原因。'});if(type==='locationChange'&&(!d.address.trim()||!this.data.coords||!this.data.photo))return this.setData({error:'请填写拟变更地址、确认地图位置并上传现场照片。'});const change=this.data.types[this.data.typeIndex]?.change;data=type==='pauseFee'?{from:d.from,to:d.to,reason:d.reason}:type==='locationChange'?{address:d.address,coords:this.data.coords,photo:this.data.photo,reason:d.reason}:type==='enrollment'?{applicable:this.data.applicable,reason:d.reason}:type==='statusChange'?{status:d.status,effectiveDate:d.effectiveDate,reason:d.reason}:type==='exemptException'?{month:d.month,reason:d.reason}:{change,...(change==='mobile'?{}:{managerName:d.managerName}),mobile:d.mobile,reason:d.reason};}
+else {if(!outlet||this.data.boundOutlet&&this.data.boundOutlet!==outlet)return this.setData({error:'请选择申请网点。'});if(!d.reason.trim())return this.setData({error:'请填写申请原因。'});if(type==='locationChange'&&!d.address.trim())return this.setData({error:'请填写拟变更地址。'});const change=this.data.types[this.data.typeIndex]?.change;data=type==='pauseFee'?{from:d.from,to:d.to,reason:d.reason}:type==='locationChange'?{address:d.address,...(this.data.coords?{coords:this.data.coords}:{}),...(this.data.photo?{photo:this.data.photo}:{}),reason:d.reason}:type==='enrollment'?{applicable:this.data.applicable,reason:d.reason}:type==='statusChange'?{status:d.status,effectiveDate:d.effectiveDate,reason:d.reason}:type==='exemptException'?{month:d.month,reason:d.reason}:{change,...(change==='mobile'?{}:{managerName:d.managerName}),mobile:d.mobile,reason:d.reason};}
 const r=this.data.supplementId?await this.mutate('request.supplement',{id:this.data.supplementId,note:d.reason,data},'总部已收到您提交的资料。'):await this.mutate('request.submit',{type,outlet:type==='newOutlet'?null:outlet,data},type==='accountChange'?'申请已提交，总部核实后会通知您。':'已提交申请。');
 if(!r?.result?.id)return;
 const id=r.result.id;

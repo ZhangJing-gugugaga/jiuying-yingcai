@@ -110,7 +110,8 @@ function repository(store,{today}={}){const db=store.db;
   }
  }
  function grant(s,session){return operations.scopedGrants(s,session.actor,{today:s.today,...session});}
- function access(name,session,s){const a=session.actor,owner=core.own(a);
+ function access(name,session,s){const a=session.actor,owner=core.own(a),member=a==='public'||core.isPerson(a);
+  if(owner){const orgRow=db.prepare('SELECT data FROM organizations WHERE id=?').get(owner);const org=orgRow&&JSON.parse(orgRow.data);if(org&&org.status==='revoked'&&name!=='organizations')return null;}
   if(name==='supportChats'||name==='supportTickets'){
    if(a==='manager')return {where:"json_extract(data,'$.severe')=1",params:[]};
    if(a==='support')return {
@@ -125,7 +126,7 @@ function repository(store,{today}={}){const db=store.db;
    return {where:'owner=?',params:[owner||session.subject]};
   }
   if(a==='manager')return {where:'1',params:[]};const owned={where:'owner=?',params:[owner]};const ids=grant(s,session).outlets||[];const regional={where:`${name==='outlets'?'id':'outlet'} IN (SELECT value FROM json_each(?))`,params:[JSON.stringify(ids)]};
-  if(name==='outlets')return owner?owned:a==='public'?{where:"status<>'closed'",params:[]}:a==='regional'?regional:{where:'1',params:[]};
+  if(name==='outlets')return owner?owned:member?{where:"status<>'closed'",params:[]}:a==='regional'?regional:{where:'1',params:[]};
   if(name==='reports'||name==='exemptions')return owner?owned:all.includes(a)?{where:'1',params:[]}:a==='regional'?regional:null;
   if(name==='settlements'){
    if(all.includes(a))return {where:'1',params:[]};
@@ -136,7 +137,7 @@ function repository(store,{today}={}){const db=store.db;
   if(name==='pricePlans'&&owner)return {where:'id IN (SELECT json_extract(data,\'$.planId\') FROM agreements WHERE owner=?)',params:[owner]};
   if(name==='cooperationRequests')return a==='ops'?{where:'1',params:[]}:{where:'owner=?',params:[owner||session.subject]};
   if(privateFinance.includes(name))return owner?owned:all.includes(a)?{where:'1',params:[]}:null;
-  if(name==='requests')return owner?owned:a==='ops'?{where:"json_extract(data,'$.type')<>'accountChange'",params:[]}:a==='finance'?{where:"json_extract(data,'$.type') IN ('pauseFee','exemptException','reportRevoke')",params:[]}:a==='location'?{where:"json_extract(data,'$.type') IN ('newOutlet','locationChange')",params:[]}:null;
+  if(name==='requests')return owner?owned:a==='ops'?{where:"json_extract(data,'$.type')<>'accountChange'",params:[]}:a==='finance'?{where:"json_extract(data,'$.type') IN ('pauseFee','exemptException','reportRevoke')",params:[]}:null;
   if(name==='verifications')return owner?owned:a==='location'?{where:'1',params:[]}:null;
   if(name==='organizations'&&['ops','finance'].includes(a))return {where:'id IN (SELECT owner FROM outlets)',params:[]};if(name==='accounts'||name==='organizations')return owner?owned:null;
   if(name==='staffAccounts')return {where:'id=?',params:[session.subject]};
@@ -146,9 +147,9 @@ function repository(store,{today}={}){const db=store.db;
   if(name==='policies'||name==='pricePlans')return owner||all.includes(a)?{where:'1',params:[]}:null;
   if(name==='businessTasks'&&a==='regional')return {where:"outlet IN (SELECT value FROM json_each(?)) AND json_extract(data,'$.role')='regional'",params:[JSON.stringify(ids)]};
   if(name==='businessTasks'&&owner){const scope=partnerTaskAccess(session);return {where:scope.where,params:scope.args};}
-  if(name==='businessTasks')return a==='public'?{where:"owner=? AND COALESCE(json_extract(data,'$.internal'),0)=0 AND json_extract(data,'$.kind') IN ('support_waiting','support_reply')",params:[session.subject]}:{where:"COALESCE(json_extract(data,'$.assigneeRole'),json_extract(data,'$.role'))=? AND (COALESCE(json_extract(data,'$.assigneeUserId'),json_extract(data,'$.assignee')) IS NULL OR COALESCE(json_extract(data,'$.assigneeUserId'),json_extract(data,'$.assignee'))=?)",params:[a,session.subject]};
+  if(name==='businessTasks')return member?{where:"owner=? AND COALESCE(json_extract(data,'$.internal'),0)=0 AND json_extract(data,'$.kind') IN ('support_waiting','support_reply')",params:[session.subject]}:{where:"COALESCE(json_extract(data,'$.assigneeRole'),json_extract(data,'$.role'))=? AND (COALESCE(json_extract(data,'$.assigneeUserId'),json_extract(data,'$.assignee')) IS NULL OR COALESCE(json_extract(data,'$.assigneeUserId'),json_extract(data,'$.assignee'))=?)",params:[a,session.subject]};
   if(name==='jobRuns')return all.includes(a)?{where:'1',params:[]}:null;
-  if(name==='messages'){if(owner)return owned;if(a==='public')return {where:'owner=?',params:[session.subject]};const targets={ops:['reports','requests','outlets'],finance:['fees','dashboard'],location:['location'],support:['support'],regional:[]}[a]||[];return {where:"json_extract(data,'$.target') IN (SELECT value FROM json_each(?))"+(a==='support'?' AND owner=?':a==='ops'?" AND NOT EXISTS (SELECT 1 FROM requests q WHERE q.id=json_extract(messages.data,'$.recordId') AND json_extract(q.data,'$.type')='accountChange')":''),params:[JSON.stringify(targets),...(a==='support'?[session.subject]:[])]};}
+  if(name==='messages'){if(owner)return owned;if(member)return {where:'owner=?',params:[session.subject]};const targets={ops:['reports','requests','outlets'],finance:['fees','dashboard'],location:['location'],support:['support'],regional:[]}[a]||[];return {where:"json_extract(data,'$.target') IN (SELECT value FROM json_each(?))"+(a==='support'?' AND owner=?':a==='ops'?" AND NOT EXISTS (SELECT 1 FROM requests q WHERE q.id=json_extract(messages.data,'$.recordId') AND json_extract(q.data,'$.type')='accountChange')":''),params:[JSON.stringify(targets),...(a==='support'?[session.subject]:[])]};}
   return null;
  }
  function query(name,session,params={},publishedOnly=false,validateStatus=true){
@@ -177,7 +178,7 @@ function repository(store,{today}={}){const db=store.db;
    conditions.push(`json_extract(data,'$.${key}')=?`);args.push(String(params[key]));
   }
   if((name==='contentVersions'||name==='contents')&&params.key){
-   core.check(typeof params.key==='string'&&/^(brand|brand-logo|headquarters-address|official-wechat|services|news|cases|cooperation|service-[1-5])$/.test(params.key),'INPUT','内容栏目无效');
+   core.check(typeof params.key==='string'&&/^(brand|brand-logo|headquarters-address|official-wechat|services|news|cases|cooperation|service-[1-6])$/.test(params.key),'INPUT','内容栏目无效');
    conditions.push("json_extract(data,'$.key')=?");args.push(params.key);
   }
   if(params.id){conditions.push('id=?');args.push(params.id);}

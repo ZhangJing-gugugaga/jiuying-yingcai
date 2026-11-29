@@ -9,6 +9,7 @@ const COMMANDS=new Set(['policy.configure','plan.publish','agreement.create','bi
 const STAFF_ROLES=['ops','manager','finance','location','support','regional'];
 const METRICS=['revenue','orders','traffic','enroll'];
 const clone=x=>JSON.parse(JSON.stringify(x));
+const isPerson=a=>/^person:p-[a-f0-9-]{36}$/.test(a);
 const own=a=>({partnerA:'p1',partnerB:'p2'})[a]||(/^partner:p-[a-f0-9-]{36}$/.test(a)?a.slice(8):null);
 function check(ok,code,message,status=400){if(!ok)throw Object.assign(new Error(message),{code,status});}
 function text(x,label){check(typeof x==='string'&&x.trim().length>0&&x.length<=2000,'INPUT',label+'不能为空或超长');return x.trim();}
@@ -140,7 +141,7 @@ function saveContent(s,a,p,ctx,key){
  return r;
 }
 function changeContentPublication(s,a,ctx,p){
- check(typeof p.key==='string'&&/^(brand|brand-logo|headquarters-address|official-wechat|service-[1-5])$/.test(p.key),'INPUT','公开内容栏目无效');
+ check(typeof p.key==='string'&&/^(brand|brand-logo|headquarters-address|official-wechat|service-[1-6])$/.test(p.key),'INPUT','公开内容栏目无效');
  check(['withdraw','restore'].includes(p.action),'INPUT','发布处理动作无效');
  check(Number.isInteger(p.expectedVersion)&&p.expectedVersion>=1,'INPUT','内容版本号无效');
  const reason=text(p.reason,'发布处理依据'),r=s.contents.find(x=>x.key===p.key);
@@ -215,7 +216,7 @@ function execute(s,a,c,p={},ctx={}){
  case 'enrollment.confirm':{role(a,['manager','ops']);r=getOutlet(s,p.outlet,a);const applicable=bool(p.applicable,'招生适用性'),effectiveMonth=month(p.effectiveMonth),reason=text(p.reason,'确认依据');r.enrollmentHistory||=[];if(!r.enrollmentHistory.length)r.enrollmentInitialStatus=enrollmentFor(r,effectiveMonth);r.enrollmentHistory.push({applicable,effectiveMonth,reason,at:time(s,ctx),subject});r.enrollmentApplicable=applicable;r.enrollmentStatus=applicable?'applicable':'not_applicable';break;}
  case 'location.baseline.confirm':{role(a,['location']);r=getOutlet(s,p.outlet,a);const coords=publicCoordinates(p.coords,'CN');check(coords,'INPUT','基准坐标不能为空');check(['gps','manual'].includes(p.coords.source),'INPUT','基准来源须明确');r.confirmedLocation={coords:{...coords,source:p.coords.source,accuracy:p.coords.accuracy??null},reference:text(p.reference,'核验材料来源'),reason:text(p.reason,'核验依据'),confirmedBy:subject,confirmedAt:time(s,ctx)};break;}
  case 'grant.revoke':{role(a,['manager']);r=get(s,'staffAccounts',p.id);check(r.role==='regional','INPUT','仅区域人员有网点授权');r.grants={outlets:[],metrics:[],reviewOutlets:[],validFrom:null,validUntil:null,revokedAt:time(s,ctx),reason:text(p.reason,'撤权依据')};r.bindingVersion++;break;}
- case 'content.service.save':{role(a,['manager']);check(Number.isInteger(p.slot)&&p.slot>=1&&p.slot<=5,'INPUT','业务栏位须1—5');r=saveContent(s,a,p,ctx,'service-'+p.slot);break;}
+ case 'content.service.save':{role(a,['manager']);check(Number.isInteger(p.slot)&&p.slot>=1&&p.slot<=6,'INPUT','业务栏位须1—6');r=saveContent(s,a,p,ctx,'service-'+p.slot);break;}
  case 'content.publication':{role(a,['manager']);r=changeContentPublication(s,a,ctx,p);break;}
  case 'policy.configure':{
   role(a,['manager']);const effectiveFrom=date(p.effectiveFrom);const nullable=(v,max,label)=>{if(v===undefined||v===null)return null;check(typeof v==='number'&&Number.isFinite(v)&&v>0&&v<=max,'INPUT',label+'无效');return v;};
@@ -323,7 +324,7 @@ function execute(s,a,c,p={},ctx={}){
   break;
  }
  case 'cooperation.submit':{
-  role(a,['partner','public']);const owner=own(a)||ctx.subject;check(typeof owner==='string'&&owner.length>0,'FORBIDDEN','提交合作留言须有有效个人会话',403);check(p.privacyConsented===true,'INPUT','请明确同意为本次合作联络处理所填联系资料');const short=(value,label)=>{const result=text(value,label);check(result.length<=200,'INPUT',label+'不得超过200字');return result;};const data={company:short(p.company,'单位名称'),name:short(p.name,'联系人'),contact:short(p.contact,'联系方式'),message:text(p.message,'留言内容')};check(!s.cooperationRequests.some(x=>x.owner===owner&&x.status!=='closed'&&x.company===data.company&&x.contact===data.contact&&x.message===data.message),'DUPLICATE','同一合作留言已在处理中',409);r=put(s,'cooperationRequests','cooperation',{owner},'submitted',a,ctx,{...data,privacyConsented:true,consentedAt:time(s,ctx),consentVersion:'cooperation-contact-v1'});notification(s,{...r,owner:'ops'},'收到新的合作留言','cooperation',ctx);break;
+  if(!isPerson(a))role(a,['partner','public']);const owner=own(a)||ctx.subject;check(typeof owner==='string'&&owner.length>0,'FORBIDDEN','提交合作留言须有有效个人会话',403);check(p.privacyConsented===true,'INPUT','请明确同意为本次合作联络处理所填联系资料');const short=(value,label)=>{const result=text(value,label);check(result.length<=200,'INPUT',label+'不得超过200字');return result;};const data={company:short(p.company,'单位名称'),name:short(p.name,'联系人'),contact:short(p.contact,'联系方式'),message:text(p.message,'留言内容')};check(!s.cooperationRequests.some(x=>x.owner===owner&&x.status!=='closed'&&x.company===data.company&&x.contact===data.contact&&x.message===data.message),'DUPLICATE','同一合作留言已在处理中',409);r=put(s,'cooperationRequests','cooperation',{owner},'submitted',a,ctx,{...data,privacyConsented:true,consentedAt:time(s,ctx),consentVersion:'cooperation-contact-v1'});notification(s,{...r,owner:'ops'},'收到新的合作留言','cooperation',ctx);break;
  }
  case 'cooperation.update':{
   role(a,['ops','manager']);r=get(s,'cooperationRequests',p.id);check(({submitted:['received'],received:['contacted'],contacted:['closed']})[r.status]?.includes(p.status),'TRANSITION','合作留言状态须依次接收、联系、关闭',409);r.processingNote=text(p.note,'处理说明');r.handledBy=subject;r.status=p.status;if(p.status==='closed')r.closedAt=time(s,ctx);notification(s,r,'合作留言进度已更新','cooperation',ctx);break;
@@ -483,7 +484,7 @@ function taskResolved(s,t){
  if(t.kind==='report_review')return !!report&&report.status!=='pending';
  if(t.kind==='report_finance_review')return !!report&&report.status!=='finance';
  if(t.kind==='report_returned')return !!report&&(report.status!=='returned'||s.reports.some(x=>x.outlet===report.outlet&&x.month===report.month&&x.version>report.version));
- if(t.kind==='request_review')return !!request&&(request.status!=='pending'||['newOutlet','locationChange'].includes(request.type)&&request.data?.locationStatus==='pending');
+ if(t.kind==='request_review')return !!request&&request.status!=='pending';
  if(t.kind==='location_request_review')return !!request&&(request.status!=='pending'||request.data?.locationStatus!=='pending');
  if(t.kind==='request_supplement')return !!request&&!['supplement','returned'].includes(request.status);
  if(t.kind==='fee_calculation')return s.adjustments.some(x=>x.id===t.recordId&&x.status!=='待财务核算调整')||s.feeProposals.some(x=>x.adjustmentId===t.recordId&&x.status==='pending');
@@ -530,11 +531,8 @@ function reconcile(s,ctx={}, {openBills=false,outlets=null}={}){
  for(const r of s.requests){
   const occurrence=r.trail?.length||0;
   if(r.status==='pending'){
-   if(['newOutlet','locationChange'].includes(r.type)&&r.data?.locationStatus==='pending')add('location_request_review',r,'location','hq','requests',true,{},occurrence);
-   else{
-    const roleName=r.type==='accountChange'?'manager':['pauseFee','exemptException','reportRevoke'].includes(r.type)?'finance':'ops';
-    add('request_review',r,roleName,roleName==='finance'?'finance':'hq','requests',true,{},occurrence);
-   }
+   const roleName=['accountChange','newOutlet','locationChange','outletRecheck'].includes(r.type)?'manager':['pauseFee','exemptException','reportRevoke'].includes(r.type)?'finance':'ops';
+   add('request_review',r,roleName,roleName==='finance'?'finance':'hq','requests',true,{},occurrence);
   }
   if(['supplement','returned'].includes(r.status)){
    if(r.type!=='reportRevoke')add('request_supplement',r,'partner','partner','requests',false,{},occurrence);
@@ -673,4 +671,11 @@ function extendView(s,v,a,ctx={}){
  return v;
 }
 function faqAnswer(s,input){const normalized=String(input).toLowerCase();return (s.faqEntries||[]).filter(x=>x.status==='published').find(x=>x.question===input||x.keywords.some(k=>normalized.includes(k.toLowerCase())))?.answer||'暂未找到相关答复，您可以选择转人工客服。具体费用和办理时限以已确认的协议、账单和规定为准。';}
-module.exports={rankings,enrollmentFor,changeIdentity,locationAssessment,saveContent,publicContent,publicOutlet,publicRefundReference,refundRecordSource,coverage,effectiveGrants,COLLECTIONS,COMMANDS,ensure,context,scopedGrants,execute,extendView,reconcile,faqAnswer,policyFor,reportDueDay,reportDueOn,reportTiming,reportDeadlines,reportMonthStatus,reportVersions,previousMonth,timedReportTask,updateReportTaskTiming,queueResettlement};
+function outletEnrollable(o,s){
+ if(!o.approvedAt&&!o.approvalRequestId)return false;
+ if(!['open','preparing'].includes(o.status))return false;
+ if(o.enrollmentSuspendedReason)return false;
+ if(s&&s.requests.some(x=>x.outlet===o.id&&x.type==='locationChange'&&['pending','supplement'].includes(x.status)))return false;
+ return true;
+}
+module.exports={rankings,outletEnrollable,enrollmentFor,changeIdentity,locationAssessment,saveContent,publicContent,publicOutlet,publicRefundReference,refundRecordSource,coverage,effectiveGrants,COLLECTIONS,COMMANDS,ensure,context,scopedGrants,execute,extendView,reconcile,faqAnswer,policyFor,reportDueDay,reportDueOn,reportTiming,reportDeadlines,reportMonthStatus,reportVersions,previousMonth,timedReportTask,updateReportTaskTiming,queueResettlement};

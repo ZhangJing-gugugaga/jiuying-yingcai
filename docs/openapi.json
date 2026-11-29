@@ -22,6 +22,198 @@
     "url": "./API.md"
   },
   "paths": {
+    "/api/franchise/admin/payment-exceptions": {
+      "get": {
+        "operationId": "franchiseExceptions",
+        "summary": "按状态查看加盟支付异常",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "enum": [
+                "open",
+                "resolved",
+                "all"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/FranchiseException"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或办理人须回避"
+          },
+          "409": {
+            "description": "原交易、退款凭据或业务状态尚未满足条件"
+          }
+        }
+      }
+    },
+    "/api/franchise/admin/payment-exceptions/{id}/refund": {
+      "post": {
+        "operationId": "franchiseExceptionRefund",
+        "summary": "发起全额原路退款，历史已退声明须按原商户退款号查证",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FranchiseRefund"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或办理人须回避"
+          },
+          "409": {
+            "description": "原交易、退款凭据或业务状态尚未满足条件"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "refundId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/franchise/admin/payment-exceptions/{id}/resolve": {
+      "post": {
+        "operationId": "franchiseExceptionResolve",
+        "summary": "核销原支付异常，保留可核验的去向",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "requestId"
+                  ],
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/FranchiseException"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "权限不足或办理人须回避"
+          },
+          "409": {
+            "description": "原交易、退款凭据或业务状态尚未满足条件"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision",
+                  "note"
+                ],
+                "properties": {
+                  "decision": {
+                    "enum": [
+                      "refunded",
+                      "credited",
+                      "dismissed"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health",
@@ -6729,6 +6921,110 @@
       }
     },
     "schemas": {
+      "FranchiseRefund": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderId",
+          "paymentId",
+          "status",
+          "amountCents",
+          "providerRefundId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "failed",
+              "success"
+            ]
+          },
+          "amountCents": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "canRetrySubmission": {
+            "type": "boolean"
+          },
+          "providerRefundId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FranchiseException": {
+        "type": "object",
+        "required": [
+          "id",
+          "orderId",
+          "paymentId",
+          "status",
+          "refund",
+          "resolutionEvidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "paymentId": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          },
+          "refund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FranchiseRefund"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolutionEvidence": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "paymentId": {
+                "type": "string"
+              },
+              "transactionId": {
+                "type": "string"
+              },
+              "refundId": {
+                "type": "string"
+              },
+              "providerRefundId": {
+                "type": "string"
+              },
+              "amountCents": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
       "Actor": {
         "type": "string",
         "description": "开发枚举或已创建个人staff subject/partner:p-UUID；岗位由服务端users映射，不能提交任意角色授权"

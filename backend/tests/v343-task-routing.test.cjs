@@ -147,13 +147,12 @@ test('routed support queue enforces access before claiming and handover moves op
   t.diagnostic(JSON.stringify({ ticketId: ticket.id, taskId: task.id, submitRequestId: submitted.requestId, claimRequestId: claimed.requestId, disabledTargetFallback: next.id }));
 }));
 
-test('business application and location review reach distinct assigned roles, disable and missing outlet fall back', () => withServer(async ({manager,staff,command,login,request}) => {
+test('新版业务申请直达总管理员队列：位置专员不再参与，退回补件回加盟商', () => withServer(async ({manager,staff,command,login,request}) => {
   const ops = await staff('routing_application_ops', 'ops');
   const location = await staff('routing_location', 'location');
   const otherLocation = await staff('routing_location_peer', 'location');
   const partner = await login('partnerA');
   await command(manager, 'routing.set', route('cs', 'request_review', 'ops', 'routing_application_ops'));
-  await command(manager, 'routing.set', route('cs', 'location_request_review', 'location', 'routing_location'));
   const photo = await request('/files', partner, {
     name: 'routing.png', type: 'image/png',
     base64: (await sharp({ create: { width: 16, height: 16, channels: 3, background: '#f0f0f0' } }).png().toBuffer()).toString('base64'),
@@ -162,10 +161,13 @@ test('business application and location review reach distinct assigned roles, di
     outlet: 'cs', type: 'locationChange', data: { address: '核验点地址', coords: { lat: 28, lng: 113, source: 'manual', coordinateSystem: 'GCJ-02' }, photo: { id: photo.data.id }, reason: '地址变更' },
   });
   const id = moved.data.result.id;
-  await command(otherLocation, 'location.review', { id, decision: 'approve' }, 403);
-  await command(location, 'location.review', { id, decision: 'approve' });
-  const next = (await request('/tasks?queue=hq&kind=request_review', ops)).data.items.find(row => row.businessId === id);
-  assert.equal(next.assigneeUserId, 'routing_application_ops');
+  // 新版：位置专员不读取也不核验业务申请；运营无权审批
+  await command(otherLocation, 'location.review', { id, decision: 'approve' }, 404);
+  await command(location, 'location.review', { id, decision: 'approve' }, 404);
+  await command(ops, 'review.request', { id, decision: 'approve' }, 403);
+  const managerTask = (await request('/tasks?queue=hq&kind=request_review', manager)).data.items.find(row => row.businessId === id);
+  assert.equal(managerTask.assigneeRole, 'manager');
+  await command(manager, 'review.request', { id, decision: 'approve', note: '迁址直审通过' });
   const newOutlet = (await command(partner, 'request.submit', {
     type: 'newOutlet', data: {
       name: '隔离新增网点', province: '湖南', city: '长沙', district: '开福区', address: '部署验收地址',
@@ -173,10 +175,16 @@ test('business application and location review reach distinct assigned roles, di
       coords: { lat: 28, lng: 113, source: 'manual', coordinateSystem: 'GCJ-02' }, photo: { id: photo.data.id },
     }
   })).data.result;
-  const noOutlet = (await request('/tasks?queue=hq&kind=location_request_review', otherLocation)).data.items.find(row => row.businessId === newOutlet.id);
-  assert.equal(noOutlet.assigneeUserId, null);
+  const managerNew = (await request('/tasks?queue=hq&kind=request_review', manager)).data.items.find(row => row.businessId === newOutlet.id);
+  assert.equal(managerNew.assigneeRole, 'manager');
+  // 月度现场核验仍按位置专岗个人分派路由
+  await command(manager, 'routing.set', route('cs', 'location_verification', 'location', 'routing_location'));
+  const verification = (await command(partner, 'location.submit', { outlet: 'cs', month: '2026-11', coords: { lat: 28.2, lng: 113.1, source: 'gps', coordinateSystem: 'GCJ-02' }, address: '现场地址', photo: { id: photo.data.id } })).data.result;
+  const locationTask = (await request('/tasks?queue=hq&kind=location_verification', location)).data.items.find(row => row.businessId === verification.id);
+  assert.equal(locationTask.assigneeUserId, 'routing_location');
+  await command(otherLocation, 'location.review', { id: verification.id, decision: 'approve' }, 403);
+  // 运营分派规则停用后，statusChange 回退总部岗位队列，同岗未分派不可代办
   await command(manager, 'routing.set', route('cs', 'request_review', 'ops', '', false));
-  await command(ops, 'review.request', { id, decision: 'approve' });
   const paused = (await command(partner, 'request.submit', { outlet: 'cs', type: 'statusChange', data: { status: 'paused', effectiveDate: '2026-11-18', reason: '停业测试' } })).data.result;
   assert.equal((await request('/tasks?queue=hq&kind=request_review', ops)).data.items.find(row => row.businessId === paused.id).assigneeUserId, null);
 }));
@@ -206,6 +214,7 @@ test('an unactivated personal account cannot receive a routing rule, assigned ta
   assert.equal(active.activated, true);
   assert.equal(pending.activated, false);
   assert.equal(db.prepare('SELECT count(*) n FROM credentials WHERE actor=?').get(pending.id).n, 0);
+  // 已按规则分派给本人的事项可办理。
   const reviewed = await command(operator, 'review.report', { id: submitted.data.result.id, decision: 'approve' });
   assert.equal(reviewed.data.result.status, 'approved');
   t.diagnostic(JSON.stringify({ rule: approvedRule.requestId, task: task.id, manual: manual.requestId, handover: handover.requestId, review: reviewed.requestId }));
@@ -226,6 +235,9 @@ test('an old rule naming an unactivated account leaves new work in its normal ro
   const task = queue.data.items.find(row => row.businessId === submitted.data.result.id);
   assert.ok(task);
   assert.equal(task.assigneeUserId, null);
+  // A09 新规则：未分派给本人的个人一级管理员不能办理，须由总部分派后到本人名下完成。
+  await command(operator, 'review.report', { id: submitted.data.result.id, decision: 'approve' }, 403);
+  await command(manager, 'task.assign', { id: task.id, assigneeRole: 'ops', assigneeUserId: 'legacy_rule_eligible_peer', note: '总部分派后办理' });
   const reviewed = await command(operator, 'review.report', { id: submitted.data.result.id, decision: 'approve' });
   assert.equal(reviewed.data.result.status, 'approved');
   t.diagnostic(JSON.stringify({ submit: submitted.requestId, queue: queue.requestId, task: task.id, review: reviewed.requestId }));

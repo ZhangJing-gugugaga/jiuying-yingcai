@@ -63,24 +63,24 @@ test('approval history persists true report events, keeps raw aligned and leaves
  assert.deepEqual(lineage.map(x=>[x.action,x.version]),[['report.submit',2],['review.report',1],['report.submit',1]]);
 });
 
-test('V3.3 specialist review notes follow the same role visibility in request lists, details and history',async t=>{
+test('V3.3 直审意见按角色可见：管理层内部意见不对运营与加盟商展示',async t=>{
  const f=await setup(t),partner=await f.login('partnerA'),other=await f.login('partnerB'),manager=await f.login('manager'),ops=await f.login('ops'),location=await f.login('location');
  const photo=(await f.req('/api/files',partner,{name:'evidence.png',type:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWMQt7cQt7dggFAADxICOY+6F6cAAAAASUVORK5CYII='})).data;
  const data={name:'证据完整新店',province:'湖南',city:'长沙',district:'雨花',address:'原核验地址',phone:'15700000000',opening:'2026-12-01',coords:{lat:28.3,lng:113.2,source:'manual',coordinateSystem:'GCJ-02'},photo};
  const {id}=(await f.act(partner,'request.submit',{type:'newOutlet',data})).data.result;
- await f.act(location,'location.review',{id,decision:'approve',note:'专员内部依据-仅专员及管理层',publicNote:'位置资料已核验'});
+ await assert.rejects(f.act(ops,'review.request',{id,decision:'supplement',note:'尝试'}),e=>e.message.includes('FORBIDDEN'));
+ await f.act(manager,'review.request',{id,decision:'supplement',note:'管理层内部意见-仅管理层',publicNote:'请补充联系电话'});
+ const own=(await f.req('/api/collections/requests/'+id,manager)).data;
+ assert.equal(own.internalReviewNote,'管理层内部意见-仅管理层');
+ assert.equal(own.publicNote,'请补充联系电话');
  for(const token of [ops,partner]){
-  assert.doesNotMatch(JSON.stringify((await f.req('/api/collections/requests/'+id,token)).data),/专员内部依据/);
-  assert.doesNotMatch(JSON.stringify((await f.req('/api/collections/requests',token)).data.items.find(row=>row.id===id)),/专员内部依据/);
-  assert.doesNotMatch(JSON.stringify(await f.events(token,'requests',id)),/专员内部依据/);
+  assert.doesNotMatch(JSON.stringify((await f.req('/api/collections/requests/'+id,token)).data),/管理层内部意见/);
+  assert.match(JSON.stringify((await f.req('/api/collections/requests/'+id,token)).data),/请补充联系电话/);
  }
  assert.equal((await f.req('/api/collections/requests/'+id,other)).status,404);
- for(const token of [manager,location])assert.match(JSON.stringify((await f.req('/api/collections/requests/'+id,token)).data),/专员内部依据/);
- await f.act(ops,'review.request',{id,decision:'supplement',note:'运营内部意见-仅运营及管理层',publicNote:'请补充联系电话'});
- const own=(await f.req('/api/collections/requests/'+id,ops)).data;
- assert.equal(own.internalReviewNote,'运营内部意见-仅运营及管理层');
- assert.equal(own.publicNote,'请补充联系电话');
- assert.doesNotMatch(JSON.stringify((await f.req('/api/collections/requests/'+id,location)).data),/运营内部意见/);
+ await f.act(partner,'request.supplement',{id,note:'已补联系电话',data:{phone:'15700000001',address:'  原核验地址  ',coords:data.coords,photo}});
+ const approved=await f.act(manager,'review.request',{id,decision:'approve',note:'总管理员直审通过'});
+ assert.ok(approved.data.result.data.createdOutletId);
 });
 
 test('V3.3 regional history filters both correction field names and values using active grants',async t=>{
@@ -114,27 +114,22 @@ test('V3.3 repeat support handoff keeps one genuine event across pagination and 
  assert.equal(f.app.store.db.prepare("SELECT count(*) n FROM approval_events WHERE action='support.human'").get().n,1);
 });
 
-test('V3.3 supplements preserve approved location for unchanged evidence and reopen changed evidence',async t=>{
- const f=await setup(t),partner=await f.login('partnerA'),ops=await f.login('ops'),location=await f.login('location');
+test('V3.3 新版补件：总管理员直审，退回补件后按最终提交一次批准',async t=>{
+ const f=await setup(t),partner=await f.login('partnerA'),manager=await f.login('manager'),ops=await f.login('ops'),location=await f.login('location');
  const photo=(await f.req('/api/files',partner,{name:'evidence.png',type:'image/png',base64:'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVQImWMQt7cQt7dggFAADxICOY+6F6cAAAAASUVORK5CYII='})).data;
  const data={name:'补件新店',province:'湖南',city:'长沙',district:'雨花',address:'原核验地址',phone:'15700000000',opening:'2026-12-01',coords:{lat:28.3,lng:113.2,source:'manual',coordinateSystem:'GCJ-02'},photo};
  const {id}=(await f.act(partner,'request.submit',{type:'newOutlet',data})).data.result;
- const reviewed=(await f.act(location,'location.review',{id,decision:'approve'})).data.result;
- await f.act(ops,'review.request',{id,decision:'supplement',note:'补联系电话'});
+ await f.act(manager,'review.request',{id,decision:'supplement',note:'请补联系电话'});
  const resubmitted=await f.act(partner,'request.supplement',{id,note:'已补联系电话',data:{phone:'15700000001',address:'  原核验地址  ',coords:data.coords,photo}});
- assert.equal(resubmitted.data.result.data.locationStatus,'approved');
- const unchanged=(await f.req('/api/collections/requests/'+id,location)).data;
- assert.equal(unchanged.data.locationReviewedBy,reviewed.data.locationReviewedBy);
- assert.equal(unchanged.data.locationReviewedAt,reviewed.data.locationReviewedAt);
- assert.equal((await f.events(location,'requests',id))[0].next,'总部运营');
- await f.act(ops,'review.request',{id,decision:'supplement',note:'重新核实地址'});
+ assert.equal(resubmitted.data.result.data.locationStatus,'pending');
+ assert.match(JSON.stringify(await f.events(manager,'requests',id)),/总部管理层/);
+ await f.act(manager,'review.request',{id,decision:'supplement',note:'重新核实地址'});
  const changed=await f.act(partner,'request.supplement',{id,note:'地址已变化',data:{address:'另一地址'}});
  assert.equal(changed.data.result.data.locationStatus,'pending');
- assert.equal((await f.req('/api/collections/requests/'+id,location)).data.data.locationReviewedBy,undefined);
- assert.equal((await f.events(location,'requests',id))[0].next,'位置核验专员');
- assert.equal((await f.command(ops,'review.request',{id,decision:'approve'})).status,409);
- await f.act(location,'location.review',{id,decision:'approve'});
- await f.act(ops,'review.request',{id,decision:'approve'});
+ assert.match(JSON.stringify(await f.events(manager,'requests',id)),/总部管理层/);
+ const approved=await f.act(manager,'review.request',{id,decision:'approve',note:'最终直审通过'});
+ assert.ok(approved.data.result.data.createdOutletId);
+ assert.equal((await f.req('/api/collections/requests/'+id,location)).status,403,'位置专员不再读取业务申请详情');
 });
 
 test('approval history enforces current role, outlet, metric and record permission',async t=>{

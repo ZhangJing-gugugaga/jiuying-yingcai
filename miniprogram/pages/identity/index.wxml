@@ -1,0 +1,137 @@
+<view class="page compact">
+  <view class="title">{{identity && !identity.complete ? '完善登录资料' : '我的身份'}}</view>
+  <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
+
+  <block wx:if="{{identity}}">
+    <block wx:if="{{!identity.complete}}">
+      <view class="card">
+        <view class="card-title">验证手机号并填写邮箱</view>
+        <view class="hint">完成手机号验证并补齐邮箱后，才能浏览成员内容或进入工作区。期间可以退出登录、查看隐私说明或联系总部。</view>
+        <block wx:if="{{!identity.phoneVerified}}">
+          <view class="sms-field">
+            <label class="sms-label" for="gate-mobile">手机号</label>
+            <input id="gate-mobile" class="sms-input" type="number" value="{{phoneMobile}}" data-field="phoneMobile" bindinput="input"
+              maxlength="11" placeholder="请输入本人手机号" disabled="{{busy}}"/>
+            <view wx:if="{{phoneError}}" class="field-error" aria-live="polite">{{phoneError}}</view>
+          </view>
+          <view class="sms-field">
+            <label class="sms-label" for="gate-code">验证码</label>
+            <view class="sms-code-row">
+              <input id="gate-code" class="sms-input sms-code-input" type="number" value="{{phoneCode}}" data-field="phoneCode" bindinput="input"
+                maxlength="6" placeholder="请输入短信验证码" disabled="{{busy}}"/>
+              <button class="outline small sms-send" bindtap="sendPhoneCode" disabled="{{busy || phoneResend}}">{{phoneResend ? phoneResend+'秒后重发' : '获取验证码'}}</button>
+            </view>
+            <view wx:if="{{phoneCodeError}}" class="field-error" aria-live="polite">{{phoneCodeError}}</view>
+            <view wx:if="{{phoneSmsMode==='mock'}}" class="notice">测试短信未实际发送。{{phoneDevCode ? '测试验证码：'+phoneDevCode : ''}}</view>
+          </view>
+          <button class="primary sms-submit" bindtap="verifyPhone" loading="{{busy}}" disabled="{{busy}}">验证手机号</button>
+        </block>
+        <block wx:else>
+          <view class="notice">手机号已验证。还差一步：填写邮箱。</view>
+          <view class="sms-field">
+            <label class="sms-label" for="gate-email">邮箱</label>
+            <input id="gate-email" class="sms-input" type="text" value="{{emailDraft}}" data-field="emailDraft" bindinput="input"
+              maxlength="200" placeholder="用于接收办理通知，例如 name@example.com" disabled="{{busy}}"/>
+            <view wx:if="{{error && !editingField}}" class="field-error" aria-live="polite">{{error}}</view>
+          </view>
+          <button class="primary sms-submit" bindtap="saveEmail" loading="{{busy}}" disabled="{{busy}}">保存并继续</button>
+        </block>
+      </view>
+      <view class="login-entry login-footer">
+        <button class="link" bindtap="logout" disabled="{{busy}}">退出登录</button>
+        <button class="link" bindtap="openSupport" disabled="{{busy}}">联系总部</button>
+        <button class="link" bindtap="privacy" disabled="{{busy}}">隐私保护指引</button>
+      </view>
+    </block>
+
+    <block wx:else>
+      <view class="card identity-card">
+        <view class="row">
+          <button class="identity-avatar" bindtap="chooseAvatar" disabled="{{busy || avatarLoading}}"
+            aria-label="{{avatarPath ? '更换头像' : '设置头像'}}">
+            <image wx:if="{{avatarPath}}" class="identity-avatar-image" src="{{avatarPath}}" mode="aspectFill"/>
+            <t-icon wx:else name="user-add" size="44rpx" aria-hidden="true"/>
+          </button>
+          <view class="grow">
+            <block wx:if="{{editingField==='nickname'}}">
+              <input class="identity-edit-input" value="{{nicknameDraft}}" data-field="nicknameDraft" bindinput="input" maxlength="40" placeholder="1—40个字符" disabled="{{busy}}"/>
+              <view class="actions">
+                <button class="primary small" bindtap="saveNickname" loading="{{busy}}" disabled="{{busy}}">保存</button>
+                <button class="link" bindtap="cancelEdit" disabled="{{busy}}">取消</button>
+              </view>
+            </block>
+            <block wx:else>
+              <view class="card-title">{{identity.nickname || '未设置昵称'}}</view>
+              <button class="link" data-field="nickname" bindtap="edit" disabled="{{busy}}">修改昵称</button>
+            </block>
+          </view>
+        </view>
+        <view wx:if="{{avatarLoading}}" class="hint">头像加载中…</view>
+        <view class="identity-rows">
+          <view class="identity-row">
+            <text class="identity-label">手机号</text>
+            <text class="grow">{{identity.phoneMasked || '未验证'}}{{identity.phoneVerified ? '（已验证）' : ''}}</text>
+            <button class="link" bindtap="togglePhoneEdit" disabled="{{busy}}">{{identity.phoneVerified ? '更换手机号' : '验证手机号'}}</button>
+          </view>
+          <block wx:if="{{phoneEditing}}">
+            <view class="sms-field">
+              <label class="sms-label" for="phone-mobile">新手机号</label>
+              <input id="phone-mobile" class="sms-input" type="number" value="{{phoneMobile}}" data-field="phoneMobile" bindinput="input"
+                maxlength="11" placeholder="请输入新的手机号" disabled="{{busy}}"/>
+              <view wx:if="{{phoneError}}" class="field-error" aria-live="polite">{{phoneError}}</view>
+            </view>
+            <view class="sms-field">
+              <label class="sms-label" for="phone-code">验证码</label>
+              <view class="sms-code-row">
+                <input id="phone-code" class="sms-input sms-code-input" type="number" value="{{phoneCode}}" data-field="phoneCode" bindinput="input"
+                  maxlength="6" placeholder="请输入短信验证码" disabled="{{busy}}"/>
+                <button class="outline small sms-send" bindtap="sendPhoneCode" disabled="{{busy || phoneResend}}">{{phoneResend ? phoneResend+'秒后重发' : '获取验证码'}}</button>
+              </view>
+              <view wx:if="{{phoneCodeError}}" class="field-error" aria-live="polite">{{phoneCodeError}}</view>
+              <view wx:if="{{phoneSmsMode==='mock'}}" class="notice">测试短信未实际发送。{{phoneDevCode ? '测试验证码：'+phoneDevCode : ''}}</view>
+            </view>
+            <view class="actions">
+              <button class="primary small" bindtap="verifyPhone" loading="{{busy}}" disabled="{{busy}}">验证并更新</button>
+              <button class="link" bindtap="togglePhoneEdit" disabled="{{busy}}">取消</button>
+            </view>
+            <view class="hint">换号保留本人资料与历史记录；号码被占用时请联系总部核对归属。</view>
+          </block>
+          <view class="identity-row">
+            <text class="identity-label">邮箱</text>
+            <block wx:if="{{editingField==='email'}}">
+              <input class="identity-edit-input grow" value="{{emailDraft}}" data-field="emailDraft" bindinput="input" maxlength="200" placeholder="name@example.com" disabled="{{busy}}"/>
+              <button class="link" bindtap="saveEmail" loading="{{busy}}" disabled="{{busy}}">保存</button>
+              <button class="link" bindtap="cancelEdit" disabled="{{busy}}">取消</button>
+            </block>
+            <block wx:else>
+              <text class="grow">{{identity.email || '未填写'}}</text>
+              <button class="link" data-field="email" bindtap="edit" disabled="{{busy}}">修改</button>
+            </block>
+          </view>
+          <view class="identity-row">
+            <text class="identity-label">当前身份</text>
+            <text class="grow">{{actorLabel}}{{identity.partner ? ' · ' + (identity.partner.organization || '') : ''}}{{identity.staff ? ' · ' + identity.staff.name : ''}}</text>
+          </view>
+        </view>
+        <view wx:if="{{error && editingField}}" class="error">{{error}}</view>
+      </view>
+
+      <view class="card">
+        <view class="card-title">身份切换</view>
+        <block wx:if="{{switchRows.length}}">
+          <button wx:for="{{switchRows}}" wx:key="actor" class="outline identity-switch" data-actor="{{item.actor}}" bindtap="switchIdentity"
+            loading="{{switching}}" disabled="{{switching || busy || item.current}}">
+            {{item.label}}{{item.current ? '（当前）' : ''}}
+          </button>
+        </block>
+        <view wx:else class="hint">当前账号只登记了一个可用身份。兼任多个身份时，可在这里切换；管理员兼任加盟商默认进入加盟工作台，需要审批时切换到管理员身份。</view>
+      </view>
+
+      <view class="actions identity-links">
+        <button class="outline small" bindtap="openEnrollments" disabled="{{busy}}">我的报名</button>
+        <button class="outline small" bindtap="openSupport" disabled="{{busy}}">联系总部</button>
+      </view>
+    </block>
+  </block>
+</view>

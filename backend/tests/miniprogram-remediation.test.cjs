@@ -9,14 +9,17 @@ test('non-development login strips the role picker and mock SMS details',()=>{
   assert.doesNotMatch(files,/customActor|devCode|smsMode|测试验证码|本地开发账号|开发Mock/);
 });
 
-test('login shows the approved guidance when a WeChat identity is unbound',()=>harness(async({storage})=>{
+test('login starts the phone-verification gate when a new WeChat identity logs in',()=>harness(async({storage})=>{
   global.wx.login=o=>o.success({code:'unbound-test-identity'});
   storage.delete('jyyc.session');
   const login=page('login');
   await login.onShow();
   assert.equal(login.data.wechatEnabled,true);
   await login.wechatLogin();
-  assert.equal(login.data.error,'该微信账号尚未绑定负责人身份，请使用已登记的账号登录后联系总部办理绑定。');
+  assert.equal(login.data.error,'');
+  assert.equal(login.data.gate,true,'新微信身份进入验机与补资料门禁');
+  assert.equal(login.data.mode,'gate');
+  assert.equal(login.data.gateIdentity.phoneVerified,false);
 },{env:{WECHAT_AUTH_MODE:'real',WECHAT_APP_ID:'wx-contract-only',WECHAT_APP_SECRET:'contract-only-secret'},integrationFetch:async()=>new Response(JSON.stringify({openid:'unbound-test-openid'}),{status:200})}));
 
 test('profile uses scoped organization and outlet counts and leaves the visitor view public',()=>harness(async({api,calls})=>{

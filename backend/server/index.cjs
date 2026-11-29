@@ -17,6 +17,8 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
  const store=openStore(dbPath,{seed:seed&&development,productionRuntime:!development});
  const auth=authentication(store,env),today=()=>env.NODE_ENV==='test'?store.settings().today:new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),repo=repository(store,{today});
  const external=require('./external-auth.cjs').externalAuth(store,auth,env,integrationFetch);
+ const identity=require('./identity.cjs').identityService(store,auth,env);
+ const franchise=require('./franchise.cjs').franchiseService(store,auth,env,external,integrationFetch);
  const staffIdentity=require('./staff-login.cjs').staffLogin(store,auth,env,integrationFetch);
  const payments=require('./payments.cjs').paymentService(store,env,external,integrationFetch);
  const official=require('./official-account.cjs').officialAccount(store,env,integrationFetch);
@@ -26,6 +28,7 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
  const formExports=require('./approval-export.cjs').approvalExport(store,repo);
  const contacts=require('./work-contacts.cjs').workContacts(store);
  const onboarding=require('./onboarding.cjs').service(store,repo);
+ const enrollments=require('./enrollment.cjs').enrollmentService(store,env,training);
  const uploads=require('./file-access.cjs');
  function readAnalyticsSnapshot(read){
   // Collect the entire view from one WAL snapshot, then release it before rendering or writing the audit.
@@ -102,9 +105,21 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
    if(req.method==='POST'&&['/api/payments/notify','/api/payments/wechat/refund-notify','/api/payments/alipay/notify','/api/payments/alipay/refund-notify'].includes(route)){
     const channel=route.includes('/alipay/')?'alipay':'wechat',refund=route.endsWith('/refund-notify');
     const raw=await rawBody(req,131072,channel==='alipay'?['application/x-www-form-urlencoded']:['application/json']);
+    // 同一 notify_url 同时承接加盟费与服务费：微信通知按 out_trade_no 归属分发，互不串账。
+    if(channel==='wechat'){
+     let handled=false;
+     try{handled=refund?await franchise.tryNotifyRefund(req.headers,raw,requestId,channel):franchise.tryNotify(req.headers,raw,requestId,channel);}
+     catch(error){if(error.code!=='PAY_NOTIFICATION'&&error.code!=='PAY_RESPONSE')throw error;}
+     if(handled){res.writeHead(204);return res.end();}
+    }
     if(refund)await payments.notifyRefund(req.headers,raw,requestId,channel);
     else await payments.notify(req.headers,raw,requestId,channel);
     if(channel==='alipay'){res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});return res.end('success');}
+    res.writeHead(204);return res.end();
+   }
+   if(req.method==='POST'&&route==='/api/franchise/payments/notify'){
+    const raw=await rawBody(req,131072,['application/json']);
+    franchise.notifyPay(req.headers,raw,requestId,'wechat');
     res.writeHead(204);return res.end();
    }
    if(route==='/api/wechat/official/callback'&&['GET','POST'].includes(req.method)){const query=Object.fromEntries(url.searchParams),output=req.method==='GET'?official.handshake(query):official.inbound(query,await rawBody(req,65536,['text/xml','application/xml']),requestId);res.writeHead(200,{'Content-Type':output.startsWith('<xml>')?'application/xml; charset=utf-8':'text/plain; charset=utf-8'});return res.end(output);}
@@ -115,14 +130,25 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
    if(route==='/api/auth/staff/sms/verify'&&req.method==='POST')return respond(200,{data:staffIdentity.verifySms(await json(req,8192),req.socket.remoteAddress,requestId),requestId});
    if(route==='/api/auth/staff/wechat/start'&&req.method==='POST'){await json(req,8192);return respond(200,{data:staffIdentity.startWechat(req.socket.remoteAddress),requestId});}
    if(route==='/api/auth/staff/wechat/finish'&&req.method==='POST')return respond(200,{data:await staffIdentity.finishWechat(await json(req,8192),req.socket.remoteAddress,()=>sessionFor(req),requestId),requestId});
-   if(route==='/api/auth/password'&&req.method==='POST')return respond(200,{data:await auth.login(await json(req,8192),req.socket.remoteAddress),requestId});
-   if(route==='/api/auth/activate'&&req.method==='POST')return respond(200,{data:await auth.activate(await json(req,8192)),requestId});
-   if(route==='/api/auth/visitor'&&req.method==='POST'){const key='visitor:'+hash(req.socket.remoteAddress||'local');auth.rate(key,60);auth.failure(key,60);store.db.prepare("INSERT OR IGNORE INTO users(actor,role,status) VALUES('public','public','active')").run();return respond(200,{data:auth.session('public',true),requestId});}
+   if(route==='/api/auth/password'&&req.method==='POST'){const data=await auth.login(await json(req,8192),req.socket.remoteAddress);if(development&&adapter.mode==='mock')identity.ensureDevProfile(data.subject||data.actor);return respond(200,{data,requestId});}
+   if(route==='/api/auth/activate'&&req.method==='POST'){const data=await auth.activate(await json(req,8192));if(development&&adapter.mode==='mock')identity.ensureDevProfile(data.subject||data.actor);return respond(200,{data,requestId});}
+   if(route==='/api/auth/visitor'&&req.method==='POST'){const key='visitor:'+hash(req.socket.remoteAddress||'local');auth.rate(key,60);auth.failure(key,60);store.db.prepare("INSERT OR IGNORE INTO users(actor,role,status) VALUES('public','public','active')").run();const session=auth.session('public',true);if(development&&adapter.mode==='mock')identity.ensureDevProfile('public');return respond(200,{data:session,requestId});}
    if(route==='/api/auth/dev'&&req.method==='POST'){
-    core.check(development&&adapter.mode==='mock','DEV_DISABLED','开发登录只在开发Mock模式开放',403);const key=req.socket.remoteAddress||'local',entry=rate.get(key)||{count:0,at:Date.now()};if(Date.now()-entry.at>60000){entry.count=0;entry.at=Date.now();}entry.count++;rate.set(key,entry);core.check(entry.count<=60,'RATE_LIMIT','登录请求过多，请稍后再试',429);const p=await json(req,8192);core.check(typeof p.actor==='string','INPUT','开发身份无效');return respond(200,{data:auth.session(p.actor,p.actor==='public'),requestId});
+    core.check(development&&adapter.mode==='mock','DEV_DISABLED','开发登录只在开发Mock模式开放',403);const key=req.socket.remoteAddress||'local',entry=rate.get(key)||{count:0,at:Date.now()};if(Date.now()-entry.at>60000){entry.count=0;entry.at=Date.now();}entry.count++;rate.set(key,entry);core.check(entry.count<=60,'RATE_LIMIT','登录请求过多，请稍后再试',429);const p=await json(req,8192);core.check(typeof p.actor==='string','INPUT','开发身份无效');identity.ensureDevProfile(p.actor);return respond(200,{data:auth.session(p.actor,p.actor==='public'),requestId});
    }
    if(route.startsWith('/api/')){
     const session=sessionFor(req),ctx={...session,requestId,today:today(),now:new Date().toISOString()};
+    if(route==='/api/identity'&&req.method==='GET')return respond(200,{data:identity.present(ctx),requestId});
+    if(route==='/api/identity/profile'&&req.method==='POST')return respond(200,{data:identity.updateProfile(ctx,await protectedJson(req,8192)),requestId});
+    if(route==='/api/identity/phone/send'&&req.method==='POST')return respond(200,{data:await identity.sendPhoneCode(ctx,await protectedJson(req,8192),req.socket.remoteAddress),requestId});
+    if(route==='/api/identity/phone/verify'&&req.method==='POST')return respond(200,{data:identity.verifyPhone(ctx,await protectedJson(req,8192)),requestId});
+    if(route==='/api/identity/switch'&&req.method==='POST')return respond(200,{data:identity.switchIdentity(ctx,await protectedJson(req,8192)),requestId});
+    const profileComplete=identity.complete(ctx).complete;
+    if(!profileComplete&&!(route==='/api/onboarding/config'&&req.method==='GET')&&!(route==='/api/commands'&&req.method==='POST'))
+     core.fail('PROFILE_INCOMPLETE','请先完成手机号验证并补齐邮箱后再使用成员内容与工作区',403);
+    const revokedOwner=core.own(session.actor);
+    if(revokedOwner&&franchise.revoked(revokedOwner)&&!route.startsWith('/api/franchise'))
+     core.fail('FRANCHISE_REVOKED','该主体加盟费已退款，加盟权限已收回',403);
     if(route==='/api/onboarding/config'){
      if(req.method==='GET')return respond(200,{data:onboarding.configuration(ctx),requestId});
      if(req.method==='POST')return respond(200,{data:onboarding.configure(ctx,await protectedJson(req,8192),requestId),requestId});
@@ -160,6 +186,33 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
     if(route==='/api/work-contacts/manage'&&req.method==='POST')return respond(200,{data:contacts.save(ctx,await protectedJson(req,8192),requestId),requestId});
     if(route==='/api/auth/wechat/bind'&&req.method==='POST')return respond(200,{data:await external.bind(session,await protectedJson(req,8192),()=>sessionFor(req)),requestId});
     if(route==='/api/auth/bindings'&&req.method==='GET')return respond(200,{data:external.bindings(session),requestId});
+    if(route==='/api/catalog'&&req.method==='GET')return respond(200,{data:enrollments.catalog(ctx,Object.fromEntries(url.searchParams)),requestId});
+    if(route==='/api/catalog/programs'&&req.method==='POST')return respond(201,{data:enrollments.programCreate(ctx,await protectedJson(req,8192)),requestId});
+    const programStatus=/^\/api\/catalog\/programs\/([^/]+)\/status$/.exec(route);
+    if(programStatus&&req.method==='POST')return respond(200,{data:enrollments.programPublish(ctx,decodeURIComponent(programStatus[1]),await protectedJson(req,8192)),requestId});
+    if(route==='/api/catalog/courses'&&req.method==='POST')return respond(201,{data:enrollments.courseCreate(ctx,await protectedJson(req,8192)),requestId});
+    const courseMaterials=/^\/api\/catalog\/courses\/([^/]+)\/materials$/.exec(route);
+    if(courseMaterials&&req.method==='POST')return respond(200,{data:enrollments.courseMaterials(ctx,decodeURIComponent(courseMaterials[1]),await protectedJson(req,8192)),requestId});
+    const courseStatus=/^\/api\/catalog\/courses\/([^/]+)\/status$/.exec(route);
+    if(courseStatus&&req.method==='POST')return respond(200,{data:enrollments.coursePublish(ctx,decodeURIComponent(courseStatus[1]),await protectedJson(req,8192)),requestId});
+    if(route==='/api/enrollments'&&req.method==='GET')return respond(200,{data:enrollments.listEnrollments(ctx,Object.fromEntries(url.searchParams)),requestId});
+    if(route==='/api/enrollments'&&req.method==='POST'){const data=enrollments.submitEnrollment(ctx,await protectedJson(req,8192),req.headers['idempotency-key'],requestId);return respond(data.existing?200:201,{data},requestId);}
+    if(route==='/api/enrollment-materials'&&req.method==='POST')return respond(201,{data:await enrollments.materialUpload(ctx,await protectedJson(req,7*1024*1024+64)),requestId});
+    const enrollmentReassign=/^\/api\/enrollments\/([^/]+)\/reassign$/.exec(route);
+    if(enrollmentReassign&&req.method==='POST')return respond(200,{data:enrollments.reassignEnrollment(ctx,decodeURIComponent(enrollmentReassign[1]),await protectedJson(req,8192)),requestId});
+    const enrollmentAction=/^\/api\/enrollments\/([^/]+)\/(withdraw|resubmit|review|cancel)$/.exec(route);
+    if(enrollmentAction&&req.method==='POST'){
+     const [,encoded,action]=enrollmentAction,id=decodeURIComponent(encoded);
+     const rateKey='enrollment:'+session.subject;auth.rate(rateKey,60);auth.failure(rateKey,60);
+     const body=await protectedJson(req,8192);
+     if(action==='withdraw')return respond(200,{data:enrollments.withdraw(ctx,id,requestId),requestId});
+     if(action==='resubmit')return respond(200,{data:enrollments.resubmit(ctx,id,body,req.headers['idempotency-key'],requestId),requestId});
+     if(action==='review')return respond(200,{data:enrollments.review(ctx,id,body,requestId),requestId});
+     return respond(200,{data:enrollments.cancelRequest(ctx,id,body,requestId),requestId});
+    }
+    if(route==='/api/enrollments/outlets'&&req.method==='GET')return respond(200,{data:enrollments.enrollableOutlets(ctx),requestId});
+    const enrollmentIdRoute=/^\/api\/enrollments\/([^/]+)$/.exec(route);
+    if(enrollmentIdRoute&&req.method==='GET')return respond(200,{data:enrollments.enrollmentDetail(ctx,decodeURIComponent(enrollmentIdRoute[1])),requestId});
     if(route.startsWith(trainingPrefix))return await training({
      route,req,res,query:url.searchParams,session,requestId,respond,
      readJson:limit=>protectedJson(req,limit),reauthorize:()=>sessionFor(req)
@@ -169,6 +222,50 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
     if(route==='/api/reports/worklist'&&req.method==='GET')return respond(200,{data:readAnalyticsSnapshot(()=>repo.reportWorklist(session,Object.fromEntries(url.searchParams))),requestId});
     if(route==='/api/workbench/records'&&req.method==='GET')return respond(200,{data:readAnalyticsSnapshot(()=>repo.workbenchRecords(session,Object.fromEntries(url.searchParams))),requestId});
     if(route==='/api/payments/prepay'&&req.method==='POST')return respond(200,{data:await payments.prepay(session,await protectedJson(req,8192),req.headers['idempotency-key'],requestId,()=>sessionFor(req)),requestId});
+    if(route==='/api/franchise/plan'&&req.method==='GET')return respond(200,{data:franchise.planView(ctx),requestId});
+    if(route==='/api/franchise/plan'&&req.method==='POST')return respond(200,{data:franchise.planSave(ctx,await protectedJson(req,8192)),requestId});
+    if(route==='/api/franchise/accounts'&&req.method==='GET')return respond(200,{data:franchise.listAccounts(ctx),requestId});
+    const franchiseAccountOutlets=/^\/api\/franchise\/admin\/accounts\/([^/]+)\/outlets$/.exec(route);
+    if(franchiseAccountOutlets&&req.method==='POST')return respond(200,{data:franchise.setAccountOutlets(ctx,decodeURIComponent(franchiseAccountOutlets[1]),await protectedJson(req,8192)),requestId});
+    if(route==='/api/franchise/import/preview'&&req.method==='POST')return respond(200,{data:franchise.importPreview(ctx,await protectedJson(req,8192)),requestId});
+    if(route==='/api/franchise/import/commit'&&req.method==='POST')return respond(200,{data:franchise.importCommit(ctx,(await protectedJson(req,8192)).id),requestId});
+    if(route==='/api/franchise/imports'&&req.method==='GET')return respond(200,{data:franchise.imports(ctx),requestId});
+    if(route==='/api/franchise/orders'&&req.method==='GET')return respond(200,{data:franchise.listOrders(ctx,Object.fromEntries(url.searchParams)),requestId});
+    if(route==='/api/franchise/orders'&&req.method==='POST')return respond(200,{data:franchise.createOrder(ctx,await protectedJson(req,8192),req.headers['idempotency-key'],requestId),requestId});
+    const franchiseOrder=/^\/api\/franchise\/orders\/([^/]+)$/.exec(route);
+    if(franchiseOrder&&req.method==='GET')return respond(200,{data:franchise.orderDetail(ctx,decodeURIComponent(franchiseOrder[1])),requestId});
+    const franchiseOrderAction=/^\/api\/franchise\/orders\/([^/]+)\/(pay|pay\/query|pay\/cancel|pay\/simulate|requests)$/.exec(route);
+    if(franchiseOrderAction&&req.method==='POST'){
+     const [,encoded,action]=franchiseOrderAction,id=decodeURIComponent(encoded);
+     const rateKey='franchise-pay:'+session.subject;auth.rate(rateKey,60);auth.failure(rateKey,60);
+     if(action==='pay')return respond(200,{data:await franchise.prepay(ctx,id,await protectedJson(req,8192),req.headers['idempotency-key'],requestId,()=>sessionFor(req)),requestId});
+     if(action==='pay/query'||action==='pay/cancel'){
+      const input=req.headers['transfer-encoding']||Number(req.headers['content-length'])>0?await protectedJson(req,8192):{};
+      core.check(input.paymentId===undefined||typeof input.paymentId==='string'&&input.paymentId.length<=128,'INPUT','支付尝试编号无效');
+      const operation=action==='pay/query'?franchise.queryPay:franchise.closePay;
+      return respond(200,{data:await operation(ctx,id,requestId,input.paymentId),requestId});
+     }
+     if(action==='pay/simulate'){
+      const input=await protectedJson(req,8192);
+      return respond(200,{data:franchise.simulatePay(ctx,id,input.outcome,requestId,input.paymentId),requestId});
+     }
+     return respond(200,{data:franchise.fundRequest(ctx,id,await protectedJson(req,8192),req.headers['idempotency-key'],requestId),requestId});
+    }
+    const franchiseAdmin=/^\/api\/franchise\/admin\/orders\/([^/]+)\/confirm$/.exec(route);
+    if(franchiseAdmin&&req.method==='POST'){await protectedJson(req,8192);return respond(200,{data:franchise.confirm(ctx,decodeURIComponent(franchiseAdmin[1]),requestId),requestId});}
+    const franchiseReview=/^\/api\/franchise\/admin\/requests\/([^/]+)\/review$/.exec(route);
+    if(franchiseReview&&req.method==='POST')return respond(200,{data:franchise.fundReview(ctx,decodeURIComponent(franchiseReview[1]),await protectedJson(req,8192)),requestId});
+    const franchiseRefundExec=/^\/api\/franchise\/admin\/requests\/([^/]+)\/refund$/.exec(route);
+    if(franchiseRefundExec&&req.method==='POST')return respond(200,{data:await franchise.refundExecute(ctx,decodeURIComponent(franchiseRefundExec[1]),await protectedJson(req,8192),requestId),requestId});
+    const franchiseRefundSim=/^\/api\/franchise\/admin\/refunds\/([^/]+)\/simulate$/.exec(route);
+    if(franchiseRefundSim&&req.method==='POST')return respond(200,{data:franchise.refundSimulate(ctx,decodeURIComponent(franchiseRefundSim[1]),(await protectedJson(req,8192)).outcome,requestId),requestId});
+    if(route==='/api/franchise/admin/payment-exceptions'&&req.method==='GET')return respond(200,{data:franchise.listExceptions(ctx,Object.fromEntries(url.searchParams)),requestId});
+    const exceptionRefund=/^\/api\/franchise\/admin\/payment-exceptions\/([^/]+)\/refund$/.exec(route);
+    if(exceptionRefund&&req.method==='POST')return respond(200,{data:await franchise.exceptionRefund(ctx,decodeURIComponent(exceptionRefund[1]),await protectedJson(req,8192),requestId,()=>sessionFor(req)),requestId});
+    const franchiseExceptionResolve=/^\/api\/franchise\/admin\/payment-exceptions\/([^/]+)\/resolve$/.exec(route);
+    if(franchiseExceptionResolve&&req.method==='POST')return respond(200,{data:franchise.resolveException(ctx,decodeURIComponent(franchiseExceptionResolve[1]),await protectedJson(req,8192),requestId),requestId});
+    const franchiseRefundQuery=/^\/api\/franchise\/admin\/refunds\/([^/]+)$/.exec(route);
+    if(franchiseRefundQuery&&req.method==='GET')return respond(200,{data:await franchise.refundQueryFor(ctx,decodeURIComponent(franchiseRefundQuery[1]),requestId),requestId});
     if(route==='/api/payments/exceptions'&&req.method==='GET')return respond(200,{data:payments.paymentExceptions(session,Object.fromEntries(url.searchParams)),requestId});
     const channelRefundRequest=/^\/api\/payment-refunds\/requests\/([^/]+)$/.exec(route);
     if(channelRefundRequest&&req.method==='GET')return respond(200,{data:payments.refundChannel(session,decodeURIComponent(channelRefundRequest[1])),requestId});
@@ -295,7 +392,7 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
      return res.end(Buffer.from(f.bytes));
     }
     if(route==='/api/commands'&&req.method==='POST'){
-     const p=await protectedJson(req,256*1024),key=req.headers['idempotency-key'];core.check(typeof key==='string'&&key.length>=8&&key.length<=128,'IDEMPOTENCY_KEY','Idempotency-Key必填，8—128字符');core.check(p&&typeof p.command==='string'&&p.payload&&typeof p.payload==='object'&&!Array.isArray(p.payload),'INPUT','command和payload必填');adapter.assertCommand(p.command);evidence(p.payload,session);require('./file-access.cjs').publicImageEvidence(store,p.command,p.payload);const fingerprint=hash(JSON.stringify({command:p.command,payload:p.payload}));
+     const p=await protectedJson(req,256*1024),key=req.headers['idempotency-key'];core.check(typeof key==='string'&&key.length>=8&&key.length<=128,'IDEMPOTENCY_KEY','Idempotency-Key必填，8—128字符');core.check(p&&typeof p.command==='string'&&p.payload&&typeof p.payload==='object'&&!Array.isArray(p.payload),'INPUT','command和payload必填');if(!profileComplete&&!p.command.startsWith('support.')&&p.command!=='message.read')core.fail('PROFILE_INCOMPLETE','请先完成手机号验证并补齐邮箱后再使用成员内容与工作区',403);adapter.assertCommand(p.command);evidence(p.payload,session);require('./file-access.cjs').publicImageEvidence(store,p.command,p.payload);const fingerprint=hash(JSON.stringify({command:p.command,payload:p.payload}));
      const data=store.transaction(()=>{
       payments.guard(p.command,p.payload);
       const state=repo.commandState(session,p.command,p.payload);
@@ -318,6 +415,19 @@ function createServer({dbPath=process.env.DB_PATH||path.join(ROOT,'var/local.db'
       const supportAttachments=p.command==='support.ticket'?filePolicy.supportTicketEvidence(store,session,p.payload.attachmentIds):[];
       const updated=core.execute(state,session.actor,p.command,p.payload,{...ctx,jobScope:state.__jobScope});
       store.save(updated.state,{before:state});
+      if(p.command==='outlet.status'||p.command==='review.request'&&p.payload.decision==='approve'){
+       let voidOutletId=null;
+       if(p.command==='outlet.status')voidOutletId=p.payload.outlet;
+       else{
+        const request=state.requests.find(x=>x.id===p.payload.id);
+        if(request&&request.type==='statusChange')voidOutletId=request.outlet;
+       }
+       if(voidOutletId){
+        const outletRow=updated.state.outlets.find(x=>x.id===voidOutletId);
+        if(outletRow&&['paused','closed'].includes(outletRow.status))
+         enrollments.voidForOutlet(voidOutletId,'网点已'+(outletRow.status==='paused'?'暂停营业':'关闭'),requestId);
+       }
+      }
       filePolicy.bindSupportTicketFiles(store,updated.result?.id,supportAttachments);
       approvalHistory.record(store,{before:state,after:updated.state,result:updated.result,command:p.command,payload:p.payload,session,requestId,at:ctx.now});
       official.enqueue(p.command,updated.result,p.payload);

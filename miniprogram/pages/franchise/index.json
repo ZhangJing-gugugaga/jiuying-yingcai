@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "加盟付款",
+  "usingComponents": {
+    "t-empty": "/vendor/tdesign/empty/empty"
+  }
+}

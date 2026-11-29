@@ -168,9 +168,9 @@ test('outlet application preserves one lifecycle history through opening, partia
     name: '隔离生命周期样例', province: '湖南', city: '长沙', district: '示范区', address: '隔离地址', phone: '000-00000000',
     opening: '2026-06-02', coords: { lat: 28.2, lng: 113.1, source: 'manual', coordinateSystem: 'GCJ-02' }, photo,
   } });
-  await f.apply(ops, 'review.request', { id: proposed.id, decision: 'approve' }, 409);
-  await f.apply(specialist, 'location.review', { id: proposed.id, decision: 'approve' });
-  const approved = await f.apply(ops, 'review.request', { id: proposed.id, decision: 'approve' });
+  await f.apply(ops, 'review.request', { id: proposed.id, decision: 'approve' }, 403);
+  await f.apply(specialist, 'location.review', { id: proposed.id, decision: 'approve' }, 404);
+  const approved = await f.apply(manager, 'review.request', { id: proposed.id, decision: 'approve', note: '总管理员直审' });
   const outlet = approved.data.createdOutletId;
   const path = '/collections/outlets/' + outlet;
   const preparing = await f.get(path, partner);

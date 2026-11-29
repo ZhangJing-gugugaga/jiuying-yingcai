@@ -1,7 +1,7 @@
 const config=require('../config');
-const {reLaunch,memberLoginUrl}=require('./navigation');
+const {reLaunch,memberLoginUrl,profileGateUrl}=require('./navigation');
 const {clear:clearReportRecovery}=require('./report-recovery');
-const {clearAll:clearBusinessDrafts}=require('./business-drafts');
+const businessDrafts=require('./business-drafts');
 const {track,trackCommand}=require('./track');
 const pending=new Map();
 const activeReads=new Map();
@@ -50,6 +50,12 @@ function errorText(error={}){
   UPLOAD_BUSY:'照片处理繁忙，请稍后再试。',
   ATTACHMENT_IN_USE:'此照片已随另一工单提交，请重新选择。',
   PAYLOAD_TOO_LARGE:'提交内容超过大小限制。照片请更换为 5 MB 以内的图片。',
+  FRANCHISE_REVOKED:'该主体加盟费已退款，加盟权限已收回，原付款单仍可查看。',
+  PAY_EXPIRED:'订单锁价有效期已过，请按当前加盟费重新下单。',
+  PAYMENT_IN_PROGRESS:'该订单有在途支付，请先查询支付结果。',
+  PAYMENT_RECONCILIATION_REQUIRED:'该主体有渠道交易待总部核对，核清后可继续办理。',
+  PAY_CLOSE_UNSAFE:'渠道仍在处理原支付，请稍后再查询。',
+  AVOIDANCE_REQUIRED:'总管理员兼任该主体负责人，此审批须由另一位有权总管理员办理。',
  };
  const message=typeof error.message==='string'?error.message.trim():'';
  if(status>=400&&status<500&&Object.hasOwn(publicErrorVariants,code)&&publicErrorVariants[code].has(message))return message;
@@ -61,7 +67,7 @@ function errorText(error={}){
 }
 
 function session(){return wx.getStorageSync('jyyc.session')||null;}
-function clearLocalDrafts(){clearReportRecovery();clearBusinessDrafts();}
+function clearLocalDrafts(){clearReportRecovery();businessDrafts.clearAll();}
 function expireSession(token,stayPublic=false){
   const current=session();
   if(!token||current?.token!==token)return;
@@ -142,6 +148,12 @@ function sendRequest(path,method,data,headers,{page,serial,credential:s,usesSess
               if(renewed.role!=='public'||session()?.token!==renewed.token||!ownsForeground(page,serial))throw error;
               return request(path,method,data,headers,false,page);
             }).then(resolve,reject);
+          }
+          // R01 资料门禁：成员会话资料未补齐时统一引导到补资料页，补齐后回原目标。
+          if(status===403&&code==='PROFILE_INCOMPLETE'&&usesSession&&ownsForeground(page,serial)
+            &&s?.role&&s.role!=='public'&&session()?.token===s.token){
+            const target=typeof getCurrentPages==='function'?getCurrentPages().at(-1):null;
+            reLaunch(profileGateUrl(target));
           }
           reject(error);
         },
@@ -313,3 +325,86 @@ module.exports.simulatePayment=(id,outcome)=>request('/api/payments/'+encodeURIC
 const closePayment=id=>request('/api/payments/'+encodeURIComponent(id)+'/close','POST',{});
 function privacyContract(){return new Promise((resolve,reject)=>{if(typeof wx.openPrivacyContract!=='function')return reject(new Error('当前微信版本不支持隐私指引，请更新微信或联系总部'));wx.openPrivacyContract({success:resolve,fail:()=>reject(new Error('隐私保护指引暂不可查看，请联系总部。'))});});}
 Object.assign(module.exports,{closePayment,privacyContract});
+
+// R01 我的身份：资料读取、修改、验机与身份切换。
+const identity=()=>request('/api/identity','GET');
+const updateIdentityProfile=payload=>request('/api/identity/profile','POST',payload);
+const sendIdentityPhoneCode=mobile=>request('/api/identity/phone/send','POST',{mobile});
+const verifyIdentityPhone=(challengeId,code,mobile)=>request('/api/identity/phone/verify','POST',{challengeId,code,mobile});
+const switchIdentity=actor=>request('/api/identity/switch','POST',{actor});
+function adoptSessionPatch(patch){
+ if(!patch?.token)return;
+ const current=session();
+ if(current)wx.setStorageSync('jyyc.session',{...current,token:patch.token,...(patch.expiresAt?{expiresAt:patch.expiresAt}:{})});
+ pending.clear();
+}
+Object.assign(module.exports,{identity,updateIdentityProfile,sendIdentityPhoneCode,verifyIdentityPhone,switchIdentity,adoptSessionPatch});
+
+// R02/R03 加盟费订单：本人下单、支付与款项申请；总管理员到账确认与审批。
+const franchiseOrders=params=>request('/api/franchise/orders?'+query(params||{}),'GET');
+const franchiseOrder=id=>request('/api/franchise/orders/'+encodeURIComponent(id),'GET');
+async function franchiseWrite(route,payload){
+ const fingerprint=JSON.stringify([session()?.token,route,payload]);
+ const intent=pending.get(fingerprint)||key();
+ pending.set(fingerprint,intent);
+ const settle=()=>{if(pending.get(fingerprint)===intent)pending.delete(fingerprint);};
+ try{
+  const result=await request(route,'POST',payload,{'Idempotency-Key':intent});
+  settle();
+  return result;
+ }catch(error){
+  if(error.status>=400&&error.status<500&&error.code!=='PAY_BUSY')settle();
+  throw error;
+ }
+}
+const createFranchiseOrder=()=>franchiseWrite('/api/franchise/orders',{});
+const payFranchiseOrder=(id,payload={})=>franchiseWrite('/api/franchise/orders/'+encodeURIComponent(id)+'/pay',payload);
+const queryFranchisePay=id=>request('/api/franchise/orders/'+encodeURIComponent(id)+'/pay/query','POST',{});
+const closeFranchisePay=id=>request('/api/franchise/orders/'+encodeURIComponent(id)+'/pay/cancel','POST',{});
+const simulateFranchisePay=(id,outcome,paymentId)=>request('/api/franchise/orders/'+encodeURIComponent(id)+'/pay/simulate','POST',{outcome,paymentId});
+const franchiseFundRequest=(id,payload)=>request('/api/franchise/orders/'+encodeURIComponent(id)+'/requests','POST',payload,{'Idempotency-Key':key()});
+const confirmFranchiseOrder=id=>request('/api/franchise/admin/orders/'+encodeURIComponent(id)+'/confirm','POST',{});
+const reviewFranchiseRequest=(fundId,payload)=>request('/api/franchise/admin/requests/'+encodeURIComponent(fundId)+'/review','POST',payload);
+Object.assign(module.exports,{franchiseOrders,franchiseOrder,createFranchiseOrder,payFranchiseOrder,queryFranchisePay,closeFranchisePay,simulateFranchisePay,franchiseFundRequest,confirmFranchiseOrder,reviewFranchiseRequest});
+
+// R05 学员报名：目录、报名原单与审批动作。
+const enrollmentCatalog=outlet=>request('/api/catalog'+(outlet?'?'+query({outlet}):''),'GET');
+const enrollmentList=params=>request('/api/enrollments?'+query(params||{}),'GET');
+const enrollableOutlets=()=>request('/api/enrollments/outlets','GET');
+const enrollmentDetail=id=>request('/api/enrollments/'+encodeURIComponent(id),'GET');
+const submitEnrollment=payload=>request('/api/enrollments','POST',payload,{'Idempotency-Key':key()});
+async function enrollmentAction(id,action,payload={},idempotent=false){
+ const route='/api/enrollments/'+encodeURIComponent(id)+'/'+action;
+ if(!idempotent)return request(route,'POST',payload);
+ const account=session();
+ const scope=JSON.stringify([account?.token,route]);
+ const fingerprint=JSON.stringify(payload);
+ const recovery=businessDrafts.read('enrollmentRetry',account);
+ const previous=pending.get(scope)||(recovery?.route===route?recovery:null);
+ const intent=previous?.fingerprint===fingerprint?previous:{route,fingerprint,key:key()};
+ pending.set(scope,intent);
+ businessDrafts.save('enrollmentRetry',account,intent);
+ const settle=()=>{
+  if(pending.get(scope)===intent)pending.delete(scope);
+  if(session()?.token===account?.token&&businessDrafts.read('enrollmentRetry',account)?.key===intent.key)businessDrafts.clear('enrollmentRetry');
+ };
+ try{
+  const result=await request(route,'POST',payload,{'Idempotency-Key':intent.key});
+  settle();
+  return result;
+ }catch(error){
+  if(error.status>=400&&error.status<500)settle();
+  throw error;
+ }
+}
+function readBase64(filePath){return new Promise((resolve,reject)=>wx.getFileSystemManager().readFile({filePath,encoding:'base64',
+ success:result=>resolve(result.data),fail:()=>reject(new Error('文件读取失败，请重新选择'))}));}
+async function uploadEnrollmentMaterial({filePath,name,type}){
+ const base64=await readBase64(filePath);
+ return request('/api/enrollment-materials','POST',{name,type,base64,purpose:'enrollment-material'});
+}
+async function uploadAvatar({filePath,name,type}){
+ const base64=await readBase64(filePath);
+ return request('/api/files','POST',{name,type,base64});
+}
+Object.assign(module.exports,{enrollmentCatalog,enrollmentList,enrollableOutlets,enrollmentDetail,submitEnrollment,enrollmentAction,uploadEnrollmentMaterial,uploadAvatar});

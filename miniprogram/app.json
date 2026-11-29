@@ -17,7 +17,11 @@
     "pages/tasks/index",
     "pages/discover/index",
     "pages/service-detail/index",
-    "pages/agency-progress/index"
+    "pages/agency-progress/index",
+    "pages/identity/index",
+    "pages/franchise/index",
+    "pages/enroll/index",
+    "pages/enrollments/index"
   ],
   "subpackages": [
     { "root": "pages/dashboard", "pages": ["index"] },

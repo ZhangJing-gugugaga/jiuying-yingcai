@@ -1,0 +1,127 @@
+<view class="page compact">
+  <view class="title">{{isManager ? '总部审批 · 加盟款项' : '加盟付款'}}</view>
+  <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
+
+  <view wx:if="{{!isManager && entitlement}}" class="card franchise-banner">
+    <block wx:if="{{entitlement.revoked}}">
+      <view class="card-title">加盟权限已收回</view>
+      <view class="hint">该主体加盟费已退款，加盟权限已收回。原付款单仍可查看，办理记录保留。</view>
+    </block>
+    <block wx:elif="{{entitlement.opened}}">
+      <view class="card-title">主体已开通</view>
+      <view class="hint">加盟费已确认到账。可回工作台办理业务，也可在下方原单查看付款与办理记录。</view>
+      <button class="outline small" bindtap="openHome" disabled="{{busy}}">返回工作台</button>
+    </block>
+    <block wx:elif="{{entitlement.present}}">
+      <view class="card-title">待完成加盟付费</view>
+      <view class="hint">核对主体与金额，在锁价有效期内完成微信支付。支付成功后待总部确认到账，确认后工作台自动开放。</view>
+      <button wx:if="{{canCreate && !listLoading}}" class="primary" bindtap="createOrder" loading="{{busy}}" disabled="{{busy}}">{{rows.length ? '按现价创建加盟费订单' : '创建加盟费订单'}}</button>
+    </block>
+    <block wx:else>
+      <view class="card-title">暂无可办理的加盟付款</view>
+      <view class="hint">仅经总部导入并授权的负责人可办理加盟付费。如你已被导入，请先完成手机号验证后再回到本页。</view>
+    </block>
+  </view>
+
+  <view wx:if="{{isManager}}" class="filter">
+    <button wx:for="{{managerStatuses}}" wx:key="id" class="pill {{statusFilter===item.id?'active':''}}" data-status="{{item.id}}" bindtap="filterStatus" disabled="{{listLoading || busy}}">{{item.name}}</button>
+  </view>
+
+  <view wx:if="{{listLoading && !rows.length}}" class="loading">正在加载订单…</view>
+  <view wx:if="{{listError}}" class="error">{{listError}}<button class="link top-gap" bindtap="reloadOrders">重试</button></view>
+
+  <block wx:for="{{rows}}" wx:key="id">
+    <view class="card franchise-order" id="order-{{item.id}}">
+      <view class="row between">
+        <view class="card-title grow">{{item.organization || '加盟主体'}}</view>
+        <text class="badge {{item.statusTone}}">{{item.statusText}}</text>
+      </view>
+      <view class="franchise-amount">¥{{item.amountText}}</view>
+      <view wx:if="{{item.reconciliation}}" class="error">该主体有渠道交易待总部核对，核清前不能继续付款。</view>
+      <view class="detail-rows">
+        <view class="detail-row"><text>订单编号</text><text>{{item.id}}</text></view>
+        <view wx:if="{{item.lockedText}}" class="detail-row"><text>锁价</text><text>{{item.lockedText}}</text></view>
+        <view class="detail-row"><text>创建时间</text><text>{{item.createdText}}</text></view>
+        <view wx:if="{{item.paidText}}" class="detail-row"><text>付款核验</text><text>{{item.paidText}}</text></view>
+        <view wx:if="{{item.confirmedText}}" class="detail-row"><text>确认到账</text><text>{{item.confirmedText}}</text></view>
+        <view wx:if="{{item.refundText}}" class="detail-row"><text>已退款</text><text>¥{{item.refundText}}</text></view>
+      </view>
+      <view wx:if="{{!isManager && item.canPay}}" class="actions">
+        <button class="primary" data-id="{{item.id}}" bindtap="payOrder" loading="{{busy}}" disabled="{{busy}}">微信支付</button>
+        <button wx:if="{{item.paymentId}}" class="outline" data-id="{{item.id}}" bindtap="queryPay" disabled="{{busy}}">查询支付结果</button>
+      </view>
+      <view wx:if="{{!isManager && item.expiredPending && !item.reconciliation}}" class="hint">{{item.needsClose ? '锁价已到期，请先核验原支付结果。' : '锁价已到期。'}}</view>
+      <view wx:if="{{!isManager && item.needsClose}}" class="actions">
+        <button class="outline" data-id="{{item.id}}" bindtap="queryPay" disabled="{{busy}}">查询支付结果</button>
+        <button class="outline" data-id="{{item.id}}" bindtap="closeExpiredPay" disabled="{{busy}}">核验并关闭未付交易</button>
+      </view>
+      <view wx:if="{{!isManager && item.canFund}}" class="actions">
+        <button class="outline small" data-id="{{item.id}}" data-type="reconcile" bindtap="openFundForm" disabled="{{busy}}">申请款项核对</button>
+        <button class="outline small" data-id="{{item.id}}" data-type="refund" bindtap="openFundForm" disabled="{{busy}}">申请退款</button>
+      </view>
+      <view wx:if="{{isManager && item.canConfirm}}" class="actions">
+        <button class="primary" data-id="{{item.id}}" bindtap="adminConfirm" loading="{{busy}}" disabled="{{busy}}">确认到账</button>
+      </view>
+
+      <block wx:if="{{item.fundRows.length}}">
+        <view class="section-title">款项申请</view>
+        <view wx:for="{{item.fundRows}}" wx:for-item="fund" wx:key="id" class="fund-row">
+          <view class="row between">
+            <view class="grow"><text>{{fund.typeText}}</text><text wx:if="{{fund.amountText}}" class="muted"> ¥{{fund.amountText}}</text></view>
+            <text class="badge {{fund.statusTone}}">{{fund.statusText}}</text>
+          </view>
+          <view class="muted">申请原因：{{fund.reason}}</view>
+          <view class="muted">申请于 {{fund.requestedText}}</view>
+          <view wx:if="{{fund.reviewNote}}" class="hint">处理意见：{{fund.reviewNote}}{{fund.reviewedText ? '（' + fund.reviewedText + '）' : ''}}</view>
+          <view wx:if="{{fund.refundStatusText}}" class="hint">渠道退款状态：{{fund.refundStatusText}}</view>
+          <view wx:if="{{isManager && fund.status==='pending'}}" class="actions">
+            <button class="outline small" data-order-id="{{item.id}}" data-fund-id="{{fund.id}}" data-decision="approve" bindtap="openReviewForm" disabled="{{busy}}">通过</button>
+            <button class="outline small" data-order-id="{{item.id}}" data-fund-id="{{fund.id}}" data-decision="return" bindtap="openReviewForm" disabled="{{busy}}">退回</button>
+          </view>
+          <view wx:if="{{reviewForm && reviewForm.fundId===fund.id}}" class="card franchise-inline-form">
+            <view class="sms-label">{{reviewForm.decision==='approve' ? '通过意见（选填）' : '退回意见（必填）'}}</view>
+            <textarea class="franchise-textarea" value="{{reviewForm.note}}" data-field="note" bindinput="reviewInput" maxlength="800" placeholder="请填写审核意见" disabled="{{busy}}"/>
+            <view class="actions">
+              <button class="primary small" bindtap="submitReviewForm" loading="{{busy}}" disabled="{{busy}}">{{reviewForm.decision==='approve' ? '确认通过' : '确认退回'}}</button>
+              <button class="link" bindtap="closeReviewForm" disabled="{{busy}}">取消</button>
+            </view>
+          </view>
+        </view>
+      </block>
+    </view>
+  </block>
+
+  <view wx:if="{{fundForm}}" class="card franchise-inline-form">
+    <view class="card-title">{{fundForm.type==='refund' ? '申请退款' : '申请款项核对'}}</view>
+    <view class="hint">{{fundForm.type==='refund' ? '退款审批通过后由总部办理渠道退款，审批结果与实际退款分别显示。' : '已付款项需要核对时，从原单发起，总管理员将在原单登记处理意见。'}}</view>
+    <view wx:if="{{refundAmountHint}}" class="hint">{{refundAmountHint}}</view>
+    <view wx:if="{{fundForm.type==='refund'}}" class="field">
+      <label>退款金额（元）</label>
+      <input type="digit" data-field="amount" value="{{fundForm.amount}}" bindinput="fundInput"/>
+    </view>
+    <view class="field">
+      <label>申请原因</label>
+      <textarea class="franchise-textarea" data-field="reason" value="{{fundForm.reason}}" bindinput="fundInput" maxlength="800" placeholder="请说明需要核对或退款的原因" disabled="{{busy}}"/>
+    </view>
+    <view class="actions">
+      <button class="primary" bindtap="submitFundForm" loading="{{busy}}" disabled="{{busy}}">提交申请</button>
+      <button class="link" bindtap="closeFundForm" disabled="{{busy}}">取消</button>
+    </view>
+  </view>
+
+  <view wx:if="{{mockPay}}" class="card mock-pay">
+    <view class="card-title">模拟支付（开发环境）</view>
+    <view class="hint">支付窗口至 {{mockPay.expiresText}}。选择结果以核验订单状态。</view>
+    <view class="actions">
+      <button class="primary small" data-outcome="success" bindtap="simulatePay" loading="{{busy}}" disabled="{{busy}}">支付成功</button>
+      <button class="outline small" data-outcome="failed" bindtap="simulatePay" disabled="{{busy}}">支付失败</button>
+      <button class="outline small" data-outcome="cancelled" bindtap="simulatePay" disabled="{{busy}}">取消支付</button>
+      <button class="link" bindtap="queryPay" disabled="{{busy}}">查询支付结果</button>
+      <button class="link" bindtap="closeMockPay" disabled="{{busy}}">关闭</button>
+    </view>
+  </view>
+
+  <t-empty wx:if="{{hasLoaded && !loading && !listLoading && !listError && !rows.length && !busy}}" class="native-empty" icon="file"
+    description="{{isManager ? '当前筛选暂无加盟订单。' : '暂无加盟费订单。经总部导入并授权后，这里会显示待付款订单。'}}"/>
+</view>

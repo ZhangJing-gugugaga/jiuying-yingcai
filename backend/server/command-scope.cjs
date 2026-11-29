@@ -5,8 +5,8 @@ const {activatedStaffIds}=require('./staff-activation.cjs');
 const groups={
  'routing.set':['taskRoutingRules'],
  'report':['reports','drafts','exemptions','summaryAdjustments','settlements','requests','policies'],
- 'review.report':['reports','summaryAdjustments','settlements'], 'review.revoke':['reports','requests','settlements','summaryAdjustments'],
- 'request':['requests','adjustments'], 'review.request':['requests','adjustments'],
+ 'review.report':['reports','summaryAdjustments','settlements','businessTasks'], 'review.revoke':['reports','requests','settlements','summaryAdjustments'],
+ 'request':['requests','adjustments'], 'review.request':['requests','adjustments','businessTasks'],
  'outlet':['requests'], 'enrollment':[], 'location':['verifications','requests','policies'],
  'payment':['bills','payments','receipts','adjustments'],
  'grant':['staffAccounts'], 'account':['accounts','organizations'], 'settle':['reports','settlements','exemptions','policies','summaryAdjustments'],
@@ -57,7 +57,9 @@ function scopedCommandState(store,session,command,p,today){const db=store.db,own
   core.check(session.actor==='manager','FORBIDDEN','当前身份无此操作权限',403);
   core.check(typeof p.outlet==='string'&&p.outlet.length>0&&p.outlet.length<=120,'INPUT','请选择有效网点');
  }
- let oid=command==='request.submit'&&p.type==='newOutlet'?null:p.outlet,m=p.month;const reference=p.id||p.billId||p.receiptId||p.adjustmentId||p.agreementId;
+ let oid=command==='request.submit'&&p.type==='newOutlet'?null:p.outlet,m=p.month;
+ // 历史网点补审对象在原记录上办理：按该网点裁剪，避免 reconcile 在空任务集上重建而撞唯一索引。
+ if(command==='request.submit'&&p.type==='outletRecheck'&&typeof p.data?.outletId==='string')oid=p.data.outletId;const reference=p.id||p.billId||p.receiptId||p.adjustmentId||p.agreementId;
  if(!oid&&reference)for(const k of core.COLLECTIONS){if(!needed.includes(k)&&!['reports','requests','bills','receipts','adjustments','agreements','businessTasks'].includes(k))continue;const r=db.prepare(`SELECT outlet,month FROM ${k} WHERE id=?`).get(reference);if(r){oid=r.outlet;m||=r.month;if(oid)break;}}
  if(command==='review.revoke'&&p.id&&!m){
   const request=db.prepare("SELECT json_extract(data,'$.data.month') month FROM requests WHERE id=?").get(p.id);
@@ -73,6 +75,7 @@ function scopedCommandState(store,session,command,p,today){const db=store.db,own
  if(command==='account.update'){selection.accounts={where:"owner=? OR json_extract(data,'$.mobile')=?",params:[p.owner,p.mobile||'']};selection.organizations={where:'id=?',params:[p.owner]};}
  if(command==='grant.revoke')selection.staffAccounts={where:'id IN (?,?)',params:[p.id,session.subject]};
  if(command==='request.submit'&&p.type==='accountChange'&&owner)selection.accounts={where:'owner=?',params:[owner]};
+ if(command==='request.submit'&&p.type==='outletRecheck'&&p.data&&p.data.outletId)selection.outlets={where:'id=?',params:[p.data.outletId]};
  if(command==='review.request'){const req=db.prepare('SELECT data FROM requests WHERE id=?').get(p.id);if(req){const r=JSON.parse(req.data);if(r.type==='accountChange')selection.accounts={where:"owner=? OR json_extract(data,'$.mobile')=?",params:[r.owner,r.data.mobile]};}}
  if(command==='grant.set'||command==='staff.create'||command==='staff.update'){selection.outlets={where:'id IN (SELECT value FROM json_each(?))',params:[JSON.stringify(p.grants?.outlets||p.outlets||[])]};}
  if(command.startsWith('staff.')){

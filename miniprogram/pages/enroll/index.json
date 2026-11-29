@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "学员报名",
+  "usingComponents": {
+    "t-empty": "/vendor/tdesign/empty/empty"
+  }
+}

@@ -1,7 +1,6 @@
 <template name="homeContactLinks">
   <view class="home-contact-actions {{secondary ? 'home-contact-secondary' : ''}}">
     <button class="home-contact" data-page="support" bindtap="nav" hover-class="tap-feedback"><t-icon name="service" size="36rpx" aria-hidden="true"/><text>联系总部</text></button>
-    <button class="home-contact" data-page="join" bindtap="nav" hover-class="tap-feedback"><t-icon name="user-add" size="36rpx" aria-hidden="true"/><text>申请加盟</text></button>
     <button class="home-contact" data-page="discover" data-query="section=cooperation" bindtap="nav" hover-class="tap-feedback"><t-icon name="chat" size="36rpx" aria-hidden="true"/><text>合作咨询</text></button>
   </view>
 </template>
@@ -168,6 +167,39 @@
       </view>
     </view>
   </block>
+  <block wx:elif="{{studentView}}">
+    <view class="workbench-hero student-hero">
+      <view class="workbench-hero-copy">
+        <view class="home-public-brand">
+          <image class="home-brand-logo" src="/assets/brand-logo.png" mode="aspectFit" aria-hidden="true"/><text>九盈英才</text>
+        </view>
+        <view class="workbench-greeting">学员服务</view>
+        <view class="home-caption">报名学习 · 材料补交 · 进度查询</view>
+      </view>
+    </view>
+    <view class="home-public-section student-services">
+      <view class="home-section-head">
+        <view class="home-section-title">集团与服务</view>
+        <button class="home-text-action" data-page="discover" data-query="section=brand" bindtap="nav">全部介绍 <text aria-hidden="true">›</text></button>
+      </view>
+      <view wx:if="{{publishedServices.length}}" class="student-services-grid {{publishedServices.length===6 ? 'student-services-six' : publishedServices.length===5 ? 'student-services-five' : ''}}">
+        <button wx:for="{{publishedServices}}" wx:key="id" class="home-service {{item.tileTone}}" data-id="{{item.id}}" bindtap="openService" hover-class="tap-feedback" aria-label="{{item.title + (item.summary ? '，' + item.summary : '')}}">
+          <t-icon name="{{item.tileIcon}}" size="46rpx" aria-hidden="true"/>
+          <text class="home-service-title">{{item.title}}</text>
+          <text wx:if="{{item.summary}}" class="home-service-summary">{{item.summary}}</text>
+        </button>
+      </view>
+      <view wx:elif="{{studentServicesLoading}}" class="loading home-content-status">正在加载业务介绍…</view>
+      <view wx:else class="home-content-status">业务介绍暂未发布。</view>
+    </view>
+    <view class="card student-links">
+      <view class="section-title">我的服务</view>
+      <navigator url="/pages/enroll/index" hover-class="tap-feedback" class="student-link"><t-cell title="去报名" description="选择已获批网点与课程，上传材料" left-icon="education" arrow hover/></navigator>
+      <navigator url="/pages/enrollments/index" hover-class="tap-feedback" class="student-link"><t-cell title="我的报名" description="查看审核结果、补件或取消申请" left-icon="book-open" arrow hover/></navigator>
+      <navigator url="/pages/identity/index" hover-class="tap-feedback" class="student-link"><t-cell title="我的身份" description="维护邮箱、手机号与登录方式" left-icon="user" arrow hover/></navigator>
+    </view>
+    <view class="hint student-hint">报名前请先完成手机号验证并补齐邮箱；审核结果与补件通知会出现在消息中。</view>
+  </block>
   <block wx:elif="{{publicView}}">
     <view class="home-public-hero">
       <image class="home-public-art" src="/assets/home-skyline.webp" mode="aspectFill" aria-hidden="true"/>
@@ -185,10 +217,10 @@
 
     <view class="home-public-section home-business">
       <view class="home-section-head">
-        <view class="home-section-title">五大业务</view>
+        <view class="home-section-title">六项业务</view>
         <button class="home-text-action" data-page="discover" data-query="section=services" bindtap="nav">了解更多业务 <text aria-hidden="true">›</text></button>
       </view>
-      <view wx:if="{{publishedServices.length}}" class="home-services {{publishedServices.length===5 ? 'home-services-five' : ''}}">
+      <view wx:if="{{publishedServices.length}}" class="home-services {{publishedServices.length===6 ? 'home-services-six' : publishedServices.length===5 ? 'home-services-five' : ''}}">
         <button wx:for="{{publishedServices}}" wx:key="id" class="home-service {{item.tileTone}}" data-id="{{item.id}}" bindtap="openService" hover-class="tap-feedback"
           aria-label="{{item.title + (item.summary ? '，' + item.summary : '')}}">
           <image wx:if="{{item.coverPath}}" class="home-service-image" src="{{item.coverPath}}" mode="aspectFill" lazy-load data-id="{{item.id}}" data-cover-path="{{item.coverPath}}" binderror="publicCoverFailed" aria-hidden="true"/>

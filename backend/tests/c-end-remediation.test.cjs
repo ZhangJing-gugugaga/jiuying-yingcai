@@ -75,7 +75,10 @@ test('signed-in public directory uses the same public scope for search, paginati
   assert.ok(collections.every(url=>url.searchParams.get('scope')==='public'&&!url.searchParams.has('includeSummary')));
   assert.equal(collections.at(-1).searchParams.get('q'),'公开');
   assert.equal(collections.at(-1).searchParams.get('offset'),'50');
+  directory.setData({mode:'map'});
   directory.marker({detail:{markerId:directory.data.markers[0].id}});
+  assert.equal(directory.data.selectedPoint.id,'shared');
+  directory.open({currentTarget:{dataset:{id:'shared'}}});
   const target = new URL(navigation.at(-1),'https://example.test');
   assert.equal(target.pathname,'/pages/outlet/index');
   assert.equal(target.searchParams.get('scope'),'public');

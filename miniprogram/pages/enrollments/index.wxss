@@ -1,0 +1,8 @@
+/* 我的报名 / 学员申请：原单卡、材料行、内联表单与历史。 */
+.enrollment-card{margin-top:var(--space-md)}
+.enrollment-return{margin-top:var(--space-xs);padding:var(--space-sm);border-radius:var(--radius-control);background:var(--error-bg);color:var(--error-text);font-size:var(--font-caption);line-height:1.45}
+.enrollment-material{margin-top:var(--space-2xs)}
+.enrollment-inline-form{margin-top:var(--space-sm);background:var(--surface-muted)}
+.enrollment-textarea{box-sizing:border-box;min-height:120rpx;padding:16rpx;border:1rpx solid var(--border-strong);border-radius:var(--radius-control);background:#f9fbfe;color:var(--text);font-size:max(28rpx,14px);width:100%}
+.enrollment-history{margin-top:var(--space-2xs);padding-top:var(--space-2xs);border-top:1rpx solid var(--border)}
+.sms-label{display:block;color:var(--brand-deep);font-size:var(--font-body);font-weight:600;margin:var(--space-sm) 0 var(--space-xs)}

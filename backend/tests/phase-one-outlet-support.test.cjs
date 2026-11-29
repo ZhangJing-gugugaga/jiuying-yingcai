@@ -105,7 +105,7 @@ test('a newly activated partner applies, corrects the original request and retur
   assert.equal(home.data.firstOutlet.id, id);
   await api.login('partnerA');
   assert.equal((await api.collection('requests', { type: 'newOutlet', limit: 1 })).total, 0);
-  await api.login('ops');
+  await api.login('manager');
   await command('review.request', { id, decision: 'return', note: '请确认地点信息', publicNote: '请核对地址并补充说明' });
   switchBack();
   await home.onShow();
@@ -118,10 +118,8 @@ test('a newly activated partner applies, corrects the original request and retur
   await returned.submit();
   assert.equal(returned.data.error, '');
   assert.equal(returned.data.historyId, id);
-  await api.login('location');
-  await command('location.review', { id, decision: 'approve' });
-  await api.login('ops');
-  const approved = await command('review.request', { id, decision: 'approve' });
+  await api.login('manager');
+  const approved = await command('review.request', { id, decision: 'approve', note: '总管理员直审通过' });
   assert.equal(approved.id, id);
   assert.ok(approved.data.createdOutletId);
   switchBack();

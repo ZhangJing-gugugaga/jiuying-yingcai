@@ -1,1 +1,37 @@
-{"description":"九盈英才原生微信小程序 · 本地开发","miniprogramRoot":"./","compileType":"miniprogram","appid":"touristappid","projectname":"jiuying-yingcai","libVersion":"3.7.10","setting":{"urlCheck":false,"es6":true,"enhance":true,"postcss":true,"minified":true}}
+{
+  "description": "九盈英才原生微信小程序 · 本地开发",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "appid": "wx03f4840e5f400b44",
+  "projectname": "jiuying-yingcai",
+  "libVersion": "3.7.10",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "compileWorklet": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "useCompilerPlugins": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "simulatorPluginLibVersion": {},
+  "packOptions": {
+    "ignore": [],
+    "include": []
+  },
+  "editorSetting": {}
+}

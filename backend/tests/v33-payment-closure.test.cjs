@@ -267,8 +267,7 @@ test('HQ-only refund detail starts an approved channel order, blocks manual book
  const app=createServer({dbPath:f.dbPath,env:f.env,integrationFetch:f.fetcher});
  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
  try {
-  const auth=authentication(app.store,f.env);
-  const tokens=Object.fromEntries(['finance','manager','partnerA','ops'].map(actor=>[actor,auth.session(actor).token]));
+  const auth=authentication(app.store,f.env),identitySvc=require('../server/identity.cjs').identityService(app.store,auth,f.env);const tokens=Object.fromEntries(['finance','manager','partnerA','ops'].map(actor=>{identitySvc.ensureDevProfile(actor);return [actor,auth.session(actor).token];}));
   const base='http://127.0.0.1:'+app.server.address().port;
   const call=async(actor,route,body)=>{
    const res=await fetch(base+route,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+tokens[actor],

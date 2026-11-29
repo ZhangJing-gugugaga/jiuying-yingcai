@@ -13,6 +13,7 @@ const fields=new Set(Object.keys(blank));
 Page({
   data:{statusLabels:statuses,applications:[],form:blank,formMode:'none',loading:true,busy:false,uploading:false,photo:null},
   onLoad(query){
+    this.forceRecovery=query?.recover==='1';
     this.entryId=/^join-[a-f0-9-]{36}$/.test(query?.id||'')?query.id:'';
     this.id=this.entryId;
     this.loadNumber=0;
@@ -65,6 +66,10 @@ Page({
         }).catch(()=>{});
       }
       /* DEV_ONLY_END */
+      if(guest&&!record&&this.forceRecovery){
+        this.setData({formMode:'none',config:null,showRecovery:true});
+        return;
+      }
       if(guest&&record?.status==='returned'){
         this.setData({formMode:'supplement',config:null});
       }else if(guest&&!record&&!result.items.length){

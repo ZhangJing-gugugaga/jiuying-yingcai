@@ -2,10 +2,11 @@
 const core=require('../shared/core.cjs');
 function supportUpload(store,id){return store.db.prepare('SELECT ticket_id FROM support_ticket_files WHERE file_id=?').get(id);}
 function onboardingUpload(store,id){return store.db.prepare('SELECT purpose,application_id FROM onboarding_files WHERE file_id=?').get(id);}
+function enrollmentUpload(store,id){return store.db.prepare('SELECT enrollment_id FROM enrollment_files WHERE file_id=?').get(id);}
 function isOutletPhoto(store,id){return !!store.db.prepare('SELECT 1 FROM public_outlet_photos WHERE file_id=?').get(id);}
 function sameUploader(file,who){return file.subject===who.subject&&file.owner===(core.own(who.actor)||null);}
 function checkUploadPurpose(purpose,who){
- core.check(purpose===undefined||['support-ticket','onboarding-proof','onboarding-qr','public-outlet-photo'].includes(purpose),'INPUT','附件用途无效');
+ core.check(purpose===undefined||['support-ticket','onboarding-proof','onboarding-qr','public-outlet-photo','enrollment-material'].includes(purpose),'INPUT','附件用途无效');
  if(purpose==='public-outlet-photo')core.check(['manager','ops'].includes(who.actor),'FORBIDDEN','仅总部管理或运营账号可上传公开店照',403);
  if(purpose==='onboarding-qr')core.check(who.actor==='manager','FORBIDDEN','仅总管理员可上传集团收款码',403);
  if(purpose==='onboarding-proof')core.check(who.actor==='public','FORBIDDEN','请在本人加盟申请中上传付款凭证',403);
@@ -13,8 +14,28 @@ function checkUploadPurpose(purpose,who){
 function registerUploadPurpose(store,id,purpose,target){
  if(purpose==='support-ticket')store.db.prepare('INSERT INTO support_ticket_files(file_id) VALUES(?)').run(id);
  else if(purpose==='public-outlet-photo')store.db.prepare('INSERT INTO public_outlet_photos(file_id) VALUES(?)').run(id);
+ else if(purpose==='enrollment-material')store.db.prepare('INSERT INTO enrollment_files(file_id,enrollment_id) VALUES(?,NULL)').run(id);
  else store.db.prepare('INSERT INTO onboarding_files(file_id,purpose,target_application_id,target_application_version) VALUES(?,?,?,?)')
   .run(id,purpose,target?.id??null,target?.version??null);
+}
+function enrollmentUploadAccess(store,file,who){
+ const link=enrollmentUpload(store,file.id);
+ if(!link)return false;
+ if(!link.enrollment_id)return file.subject===who.subject;
+ const enrollment=store.db.prepare('SELECT data FROM enrollments WHERE id=?').get(link.enrollment_id);
+ if(!enrollment)return false;
+ const e=JSON.parse(enrollment.data);
+ if(e.owner===who.subject||who.actor==='manager')return true;
+ // 运营经办人按分派访问；负责人经办人仍须保有该网点个人授权。
+ if(e.assignee&&e.assignee.subject===who.subject&&e.assignee.role==='ops')return true;
+ const owner=core.own(who.actor);
+ if(!owner)return false;
+ if(!store.db.prepare('SELECT 1 FROM outlets WHERE id=? AND owner=?').get(e.outlet,owner))return false;
+ const accounts=store.db.prepare('SELECT data FROM accounts WHERE owner=?').all(owner).map(r=>JSON.parse(r.data));
+ const account=accounts.find(x=>(x.subject||x.actor)===who.subject)||accounts.find(x=>x.actor===who.actor);
+ const scope=account&&account.outletScope;
+ // 显式空授权不授予任何网点；只有未配置（null/undefined）才沿用主体全部网点。
+ return !Array.isArray(scope)||scope.includes(e.outlet);
 }
 function supportTicketEvidence(store,who,value){
  const ids=core.supportAttachmentIds(value);
@@ -61,6 +82,7 @@ function fileAccess(store,file,who,repo,{publishedOutletPhoto=null}={}){
   core.check(permitted,'FORBIDDEN','当前账号无权查看这张工单图片',403);
   return 'support-ticket';
  }
+ if(enrollmentUploadAccess(store,file,who))return 'enrollment-material';
  if(file.subject===who.subject||file.owner&&file.owner===core.own(who.actor)||who.actor==='manager')return;
  const publicImage=store.db.prepare("SELECT 1 FROM contents WHERE (json_extract(data,'$.publishedSnapshot.status')='published' AND json_extract(data,'$.publishedSnapshot.imageId')=?) OR (json_extract(data,'$.publishedSnapshot') IS NULL AND status='published' AND json_extract(data,'$.imageId')=?)").get(file.id,file.id);if(publicImage)return;
  if(who.actor==='location'){const record=store.db.prepare("SELECT 1 FROM verifications WHERE json_extract(data,'$.photo.id')=? UNION ALL SELECT 1 FROM requests WHERE json_extract(data,'$.type') IN ('newOutlet','locationChange') AND json_extract(data,'$.data.photo.id')=? LIMIT 1").get(file.id,file.id);if(record)return;}

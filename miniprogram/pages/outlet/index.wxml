@@ -78,6 +78,7 @@
         <button wx:if="{{outlet.navigationPoint}}" class="primary small" bindtap="openNavigation">打开导航</button>
         <button wx:if="{{outlet.address}}" class="outline small" bindtap="copy">复制地址</button>
         <button wx:if="{{publicRecord}}" class="outline small" bindtap="dialPublic" disabled="{{!outlet.publicPhone}}">拨打网点电话</button>
+        <button wx:if="{{publicRecord && session && session.role!=='public'}}" class="primary small" data-page="enroll" data-query="{{'outlet=' + outlet.id}}" bindtap="nav">报名课程</button>
       </view>
       <view wx:if="{{publicRecord && !outlet.publicPhone}}" class="hint">该网点暂未公开电话，可联系总部咨询。</view>
       <view wx:if="{{!internal}}" class="actions">

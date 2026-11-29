@@ -7,9 +7,10 @@ const tabEntries = [
 ];
 const pages = new Set([
   ...tabs, 'login', 'join', 'outlet', 'support', 'report', 'fees', 'requests', 'location', 'dashboard',
-  'messages', 'finance', 'agreements', 'tasks', 'discover', 'service-detail', 'security', 'training', 'agency-progress'
+  'messages', 'finance', 'agreements', 'tasks', 'discover', 'service-detail', 'security', 'training', 'agency-progress',
+  'identity', 'franchise', 'enroll', 'enrollments'
 ].map(page => 'pages/' + page + '/index'));
-const memberPages = new Set(['reports', 'report', 'fees', 'requests', 'location', 'dashboard', 'finance', 'agreements', 'tasks', 'security', 'training', 'agency-progress']);
+const memberPages = new Set(['reports', 'report', 'fees', 'requests', 'location', 'dashboard', 'finance', 'agreements', 'tasks', 'security', 'training', 'agency-progress', 'identity', 'franchise', 'enroll', 'enrollments']);
 const staffRoles = new Set(['manager', 'ops', 'finance', 'location', 'support', 'regional']);
 const resumeFields = new Set(['outlet', 'month', 'id', 'reportId', 'billId', 'receiptId', 'ledgerBillId', 'ledgerRecordId', 'feeProposalId', 'section', 'status', 'period', 'type', 'change', 'scope', 'filterOutlet']);
 const pendingByRuntime = new WeakMap();
@@ -141,8 +142,12 @@ function isStaffRole(role) {
   return staffRoles.has(role);
 }
 
+// R01/R06：小程序原生承载的会话角色。partner=加盟负责人，person=学员个人，public=访客，
+// manager/ops=移动审批的总部岗位；其余总部岗位仍引导到总部 Web。
+const nativeRoles = new Set(['partner', 'person', 'manager', 'ops', 'public']);
+
 function nativeSessionLoginUrl(session) {
-  return session && session.role !== 'partner' && session.role !== 'public' ? '/pages/login/index' : '';
+  return session && !nativeRoles.has(session.role) ? '/pages/login/index' : '';
 }
 
 function resumeDestination(page, query) {
@@ -159,6 +164,15 @@ function memberLoginUrl(page, query) {
   if (!destination) return login;
   const next = destination.page + (destination.queryString ? '?' + destination.queryString : '');
   return login + '?next=' + encodeURIComponent(next);
+}
+
+// R01 资料门禁：成员会话收到 403 PROFILE_INCOMPLETE 时跳转补资料页，补齐后回原目标。
+function profileGateUrl(page) {
+  const route = /^pages\/([^/]+)\/index$/.exec(page?.route || '')?.[1] || '';
+  if (!route || route === 'login' || route === 'identity') return '/pages/identity/index?gate=1';
+  const destination = resumeDestination(route, page?.query || {});
+  const next = destination ? destination.page + (destination.queryString ? '?' + destination.queryString : '') : '';
+  return '/pages/identity/index?gate=1' + (next ? '&next=' + encodeURIComponent(next) : '');
 }
 
 function resumeAfterLogin(next) {
@@ -183,4 +197,4 @@ function recordErrorText(error) {
   return error.message || retryMessage;
 }
 
-module.exports = { go, reLaunch, recordErrorText, requiresMember, memberLoginUrl, resumeAfterLogin, isTabPage, tabBarView, syncTabBar, isStaffRole, nativeSessionLoginUrl };
+module.exports = { go, reLaunch, recordErrorText, requiresMember, memberLoginUrl, resumeAfterLogin, profileGateUrl, isTabPage, tabBarView, syncTabBar, isStaffRole, nativeSessionLoginUrl };

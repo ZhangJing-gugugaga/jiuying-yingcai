@@ -76,6 +76,7 @@ const editor = define({
     submitConfirmationContent: confirmationContent, showActionError: false, actionNotice: '',
     missingFields: [], missingFieldsText: '', fieldErrors: {}, confirmationRows: [], nextNumericField: {}, focusField: '', keyboardOpen: false,
     reason: '', correctionError: '', correctionType: 'field', correctionFieldIndex: 0, correctionOptions: [], recoveryAvailable: false,
+    reviewNote: '', reviewBusy: false, reviewError: '', canReview: false, reviewTargetId: '',
   },
 
   load(query) {
@@ -184,6 +185,8 @@ const editor = define({
       monthDisplay:fmt.monthText(month),dueDisplay:fmt.dateText(timing?.dueOn),
       displayStatus:linkedId ? linkedVersion?.statusText || '' : reason==='exempt'?'已免报':latestSubmittedVersion?.statusText||(context.draft?'草稿':canEdit?'待填写':''),
       displayStatusTone:linkedId ? linkedVersion?.statusTone : reason==='exempt'?'ok':latestSubmittedVersion?.statusTone||(canEdit||context.draft?'wait':'gray'),
+      canReview: api.session()?.role==='ops' && shownVersion?.status==='pending',
+      reviewTargetId: shownVersion?.status==='pending' ? shownVersion.id : '',
       hasDraft: !!context.draft, canEdit, canSubmit, canCorrect, editNotice, editableFields, nextNumericField, correctionOptions, correctionFieldIndex, form, recoveryAvailable,
       focusField: '', keyboardOpen: false,
       ...(canEdit ? missingDetails(form, applicable) : { missingFields: [], missingFieldsText: '' }),
@@ -430,6 +433,22 @@ const editor = define({
     this.setData({ inlineConfirmation: true, confirmationRows, fieldErrors: {}, focusField: '', keyboardOpen: false, error: '', showActionError: false, actionNotice: '' });
   },
 
+  reviewInput(e){this.setData({reviewNote:e.detail.value,reviewError:''});},
+  async reviewReport(e){
+    const decision=e.currentTarget.dataset.decision;
+    const id=this.data.reviewTargetId;
+    const note=(this.data.reviewNote||'').trim();
+    if(!id||this.data.reviewBusy)return;
+    if(decision==='return'&&!note)return this.setData({reviewError:'退回请写明需补充的字段或材料'});
+    this.setData({reviewBusy:true,reviewError:''});
+    try{
+      await api.command('review.report',{id,decision,note});
+      wx.showToast?.({title:decision==='approve'?'月报已通过':'月报已退回',icon:'none'});
+      this.setData({reviewNote:''});
+      await this.onShow();
+    }catch(error){this.setData({reviewError:error.message});}
+    finally{this.setData({reviewBusy:false});}
+  },
   async confirmSubmit() {
     const attempt = this._submission;
     if (!attempt || this.data.submitting) return;

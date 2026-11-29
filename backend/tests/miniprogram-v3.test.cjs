@@ -159,7 +159,7 @@ test('public homepage opens the published details and refuses a withdrawn WeChat
  await assert.rejects(()=>api.download('/api/files/'+imageId),{status:403});
 }));
 
-test('V3.3 five-service publication reaches native visitor details, isolates drafts and revokes old covers',()=>harness(async({api,storage,calls,downloads})=>{
+test('V3.3 service publication reaches native visitor details, isolates drafts and revokes old covers',()=>harness(async({api,storage,calls,downloads})=>{
  const cover=async()=>{const bytes=await require('sharp')({create:{width:3,height:3,channels:3,background:'#143f3a'}}).png().toBuffer();return (await api.request('/api/files','POST',{name:'测试封面.png',type:'image/png',base64:bytes.toString('base64')})).id;};
  const partnerImage=await cover();
  await api.login('manager');
@@ -168,15 +168,15 @@ test('V3.3 five-service publication reaches native visitor details, isolates dra
  const save=(slot,title,published,imageId=null)=>api.command('content.service.save',{slot,title,summary:title+'摘要',body:title+'正文',published,imageId,reason:'自动化验收专用'});
  await assert.rejects(()=>save(1,'私有图片拒绝',true,partnerImage),{code:'FORBIDDEN'});
  const one=(await save(1,'测试栏目一',true,imageV1)).result;
- for(let slot=2;slot<=5;slot++)await save(slot,'测试栏目'+slot,true);
+ for(let slot=2;slot<=6;slot++)await save(slot,'测试栏目'+slot,true);
  await save(1,'内部草稿内容',false,imageV2);
  await api.login('partnerA');
  const partnerCatalog=page('discover',{section:'services'});await partnerCatalog.onShow();
- assert.deepEqual(partnerCatalog.data.serviceRows.map(x=>x.title),['测试栏目一','测试栏目2','测试栏目3','测试栏目4','测试栏目5']);
+ assert.deepEqual(partnerCatalog.data.serviceRows.map(x=>x.title),['测试栏目一','测试栏目2','测试栏目3','测试栏目4','测试栏目5','测试栏目6']);
  await api.visitor();const visitor=api.session();
  const catalog=page('discover',{section:'services'});await catalog.onShow();
  assert.equal(catalog.data.error,'');
- assert.deepEqual(catalog.data.serviceRows.map(x=>x.slot),[1,2,3,4,5]);
+ assert.deepEqual(catalog.data.serviceRows.map(x=>x.slot),[1,2,3,4,5,6]);
  assert.equal(catalog.data.serviceRows[0].summary,'测试栏目一摘要');
  assert.ok(catalog.data.serviceRows[0].coverPath);
  assert.ok(downloads.some(x=>x.url.endsWith(imageV1)&&x.status===200&&x.bytes.subarray(1,4).toString()==='PNG'));
@@ -200,7 +200,7 @@ test('V3.3 five-service publication reaches native visitor details, isolates dra
  storage.set('jyyc.session',manager);
  const withdrawn=(await change('withdraw',v3.version)).result;
  storage.set('jyyc.session',visitor);await catalog.refresh();await detail.refresh();
- assert.equal(catalog.data.serviceRows.length,5);
+ assert.equal(catalog.data.serviceRows.length,6);
  assert.equal(catalog.data.serviceRows[0].available,false);
  assert.equal(detail.data.service,null);
  assert.match(detail.data.error,/该业务资料不存在或尚未发布。/);
@@ -278,7 +278,7 @@ test('native bill and request filters are server-side and render empty results e
 }));
 
 test('native public map uses explicitly published coordinates and marker opens the outlet',()=>harness(async({api,calls})=>{
- await api.login('manager');await api.command('public.profile',{outlet:'cs',title:'测试公开网点',description:'已审核公开资料',services:['测试服务'],contact:'000-00000000',address:'测试公开地址',published:true,publicCoords:{lat:28.2,lng:113.1,coordinateSystem:'GCJ-02'},reason:'明确授权公开的测试坐标'});await api.visitor();const p=page('outlets');await p.onShow();assert.equal(p.data.error,'');const marker=p.data.markers.find(x=>x.outletId==='cs');assert.ok(marker);assert.equal(marker.latitude,28.2);assert.ok(!p.data.rows.find(x=>x.id==='cs').coords,'private GPS must not leak');p.marker({detail:{markerId:marker.id}});assert.ok(calls.some(x=>x.navigate==='/pages/outlet/index?id=cs'));
+ await api.login('manager');await api.command('public.profile',{outlet:'cs',title:'测试公开网点',description:'已审核公开资料',services:['测试服务'],contact:'000-00000000',address:'测试公开地址',published:true,publicCoords:{lat:28.2,lng:113.1,coordinateSystem:'GCJ-02'},reason:'明确授权公开的测试坐标'});await api.visitor();const p=page('outlets');await p.onShow();assert.equal(p.data.error,'');const marker=p.data.markers.find(x=>x.outletId==='cs');assert.ok(marker);assert.equal(marker.latitude,28.2);assert.ok(!p.data.rows.find(x=>x.id==='cs').coords,'private GPS must not leak');await p.mode({currentTarget:{dataset:{mode:'map'}}});p.marker({detail:{markerId:marker.id}});assert.equal(p.data.selectedPoint.id,'cs','公开目录地图点选后显示网点卡片');p.open({currentTarget:{dataset:{id:'cs'}}});assert.ok(calls.some(x=>x.navigate==='/pages/outlet/index?id=cs'),'访客目录打开网点详情');
 }));
 
 test('native partner can browse a different partner published outlet without mixing private data',()=>harness(async({api,calls})=>{
@@ -297,7 +297,9 @@ test('native partner can browse a different partner published outlet without mix
  assert.deepEqual(pageList.data.rows.map(row=>row.id),['gz']);
  assert.equal(pageList.data.markers[0].latitude,23.1);
  assert.equal(pageList.data.rows[0].summary,undefined);
- pageList.marker({detail:{markerId:pageList.data.markers[0].id}});
+ await pageList.mode({currentTarget:{dataset:{mode:'map'}}});pageList.marker({detail:{markerId:pageList.data.markers[0].id}});
+ assert.equal(pageList.data.selectedPoint.id,'gz');
+ pageList.open({currentTarget:{dataset:{id:'gz'}}});
  assert.ok(calls.some(call=>call.navigate==='/pages/outlet/index?id=gz&scope=public'));
  const detail=page('outlet',{id:'gz',scope:'public'});
  await detail.onShow();

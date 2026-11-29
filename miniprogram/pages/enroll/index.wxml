@@ -1,0 +1,81 @@
+<view class="page compact">
+  <view class="title">学员报名</view>
+  <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
+
+  <block wx:if="{{step==='outlet'}}">
+    <view class="card">
+      <view class="card-title">选择报名网点</view>
+      <view class="hint">报名免费。请选择要报名的网点，再选择该网点开放的项目与课程。</view>
+      <view wx:if="{{outletsLoading}}" class="loading">正在加载网点…</view>
+      <view wx:if="{{outletsError}}" class="error">{{outletsError}}<button class="link top-gap" bindtap="loadOutlets">重试</button></view>
+      <view wx:if="{{outlets.length}}" class="field">
+        <label>报名网点</label>
+        <picker range="{{outlets}}" range-key="name" value="{{outletIndex}}" bindchange="chooseOutlet" disabled="{{busy}}">
+          <view class="picker picker-control">{{outletIndex>=0 ? outlets[outletIndex].name : '请选择网点'}}</view>
+        </picker>
+      </view>
+      <t-empty wx:if="{{hasLoaded && !outletsLoading && !outletsError && !outlets.length}}" class="native-empty" icon="file" description="暂无可浏览的网点，请稍后再试或联系总部。"/>
+    </view>
+  </block>
+
+  <block wx:if="{{step==='catalog' || step==='course'}}">
+    <button class="link" bindtap="backToOutlets" disabled="{{busy}}">返回选择网点</button>
+    <view class="card">
+      <view class="card-title">{{outletName}}</view>
+      <view wx:if="{{catalogLoading}}" class="loading">正在读取开放课程…</view>
+      <view wx:if="{{catalogError}}" class="error">{{catalogError}}<button class="link top-gap" bindtap="refresh">重试</button></view>
+      <t-empty wx:if="{{!catalogLoading && !catalogError && catalogEmpty}}" class="native-empty" icon="file"
+        description="该网点暂未开放报名课程。总部发布后即可在此报名。"/>
+      <block wx:for="{{programGroups}}" wx:key="id">
+        <view class="section-title">{{item.name}}</view>
+        <button wx:for="{{item.courses}}" wx:for-item="course" wx:key="id"
+          class="outline enroll-course {{selectedCourseId===course.id?'active':''}}"
+          data-id="{{course.id}}" bindtap="pickCourse" disabled="{{busy}}">
+          <view class="row between"><text class="grow">{{course.name}}</text><text wx:if="{{selectedCourseId===course.id}}" class="badge ok">已选择</text></view>
+          <text wx:if="{{course.requiredMaterials.length}}" class="muted">必传材料：{{course.requiredMaterials}}</text>
+          <text wx:if="{{course.optionalMaterials.length}}" class="muted">选传材料：{{course.optionalMaterials}}</text>
+        </button>
+      </block>
+    </view>
+  </block>
+
+  <block wx:if="{{selectedCourse}}">
+    <view class="card">
+      <view class="card-title">填写报名信息</view>
+      <view class="hint">报名免费。已验证手机号与邮箱随账号自动登记，无需重复填写。</view>
+      <view class="field">
+        <label>学员姓名</label>
+        <input data-field="name" value="{{form.name}}" bindinput="input" maxlength="40" placeholder="请填写学员姓名" disabled="{{busy}}"/>
+        <view wx:if="{{nameError}}" class="field-error" aria-live="polite">{{nameError}}</view>
+      </view>
+      <view class="field">
+        <label>备注（选填）</label>
+        <textarea data-field="note" value="{{form.note}}" bindinput="input" maxlength="500" placeholder="可填写期望上课时间或其他说明" disabled="{{busy}}"/>
+      </view>
+      <view class="enroll-course-summary">
+        <view class="detail-row"><text>网点</text><text>{{outletName}}</text></view>
+        <view class="detail-row"><text>课程</text><text>{{selectedCourse.name}}</text></view>
+      </view>
+      <block wx:if="{{selectedCourse.requiredMaterials.length || selectedCourse.optionalMaterials.length}}">
+        <view class="section-title">报名材料</view>
+        <view wx:if="{{selectedCourse.requiredMaterials.length}}" class="hint">必传：{{selectedCourse.requiredMaterials}}</view>
+        <view wx:if="{{selectedCourse.optionalMaterials.length}}" class="hint">选传：{{selectedCourse.optionalMaterials}}</view>
+        <view wx:if="{{uploadingMaterial}}" class="hint">材料上传中…</view>
+        <view wx:for="{{materialGroups}}" wx:for-item="group" wx:key="label" class="enroll-material-group">
+          <view class="hint">{{group.required ? '必传' : '选传'}}：{{group.label}}</view>
+          <view class="actions">
+            <button class="outline small" data-requirement="{{group.requirement}}" bindtap="chooseMaterialImage" loading="{{uploadingMaterial}}" disabled="{{busy || uploadingMaterial}}">拍照或相册上传</button>
+            <button class="outline small" data-requirement="{{group.requirement}}" bindtap="chooseMaterialFile" disabled="{{busy || uploadingMaterial}}">选择 PDF 文件</button>
+          </view>
+          <view wx:for="{{group.files}}" wx:for-item="file" wx:key="id" class="row between enroll-material">
+            <text class="grow">{{file.name}}</text>
+            <button class="link" data-id="{{file.id}}" bindtap="removeMaterial" disabled="{{busy || uploadingMaterial}}">移除</button>
+          </view>
+        </view>
+      </block>
+      <button class="primary enroll-submit" bindtap="submit" loading="{{busy}}" disabled="{{busy || uploadingMaterial}}">提交报名</button>
+      <view class="hint">同一网点同一课程只保留一条处理中的申请；重复提交会打开原申请。</view>
+    </view>
+  </block>
+</view>

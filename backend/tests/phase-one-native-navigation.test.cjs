@@ -51,7 +51,7 @@ test('the four native tabs include the registered member report list', t => {
     ['pages/reports/index', '月报'], ['pages/profile/index', '我的'],
   ]);
   const { routes, mainPages } = getNativeRoutes(app);
-  assert.equal(routes.length, 22);
+  assert.equal(routes.length, 26);
   assert.ok(mainPages.includes('pages/reports/index'));
   assert.ok(routes.includes('pages/training/index'));
   assert.ok(routes.includes('pages/join/index'));
@@ -95,6 +95,7 @@ test('my account keeps account actions without duplicating workbench destination
   const profile = markup('profile');
   assert.deepEqual([...profile.matchAll(/data-page="([a-z-]+)"/g)].map(match => match[1]), ['login']);
   assert.deepEqual([...profile.matchAll(/<navigator\b[^>]*\burl="([^"]+)"/g)].map(match => match[1]), [
+    '/pages/identity/index', '/pages/enrollments/index', '/pages/franchise/index',
     '/pages/security/index', '/pages/discover/index?section=brand',
     '/pages/discover/index?section=faq', '/pages/support/index?section=home',
   ]);
@@ -123,7 +124,7 @@ test('public home follows the prototype order and retains public navigation', ()
   assert.match(home, /data-query="scope=public&mode=list&geo=mainland"[^>]*>[\s\S]*?国内网点/);
   assert.match(home, /data-query="scope=public&mode=list&geo=overseas"[^>]*>[\s\S]*?境外网点/);
   assert.match(home, /data-query="scope=public&mode=map"/);
-  assert.match(home, /data-page="join"[^>]*>[\s\S]*?<text>申请加盟<\/text>/);
+  assert.doesNotMatch(home,/data-page="join"/);assert.doesNotMatch(home,/申请加盟/);
   assert.match(home, /wx:if="{{session && session.role==='public'}}"[^>]*data-page="messages"[^>]*>\s*<t-badge wx:if="{{unreadNoticeCount}}" dot="{{true}}"/);
   assert.match(home, /bindtap="openService"/);
 });
@@ -149,14 +150,14 @@ test('sign-in shows configured methods up front with a password fallback and a s
   assert.match(methodGroup, /data-mode="password"[^>]*>账号密码登录/);
   assert.match(login, /data-mode="activate"[^>]*>首次激活/);
   assert.match(login, /data-mode="methods"[^>]*>返回登录/);
-  assert.match(login, /bindtap="applyForFranchise"[^>]*>申请加盟/);
+  assert.match(login, /bindtap="applyForFranchise"[^>]*>查询旧加盟申请/);
   assert.match(login, /总部发放的一次性激活码/);
   assert.match(login, /class="activation-visibility"[^>]*data-field="{{item.name}}"[^>]*bindtap="toggleActivationVisibility"/);
   assert.match(login, /class="primary activation-submit"[^>]*bindtap="activate"/);
   assert.equal([...login.matchAll(/bindtap="wechatLogin"/g)].length, 1);
 });
 
-test('sign-in lets the visitor switch to the password fallback or start a franchise application', async t => {
+test('sign-in lets the visitor switch to the password fallback or query an old franchise application', async t => {
   const calls = navigation(t);
   t.mock.method(api, 'request', async () => ({ authCapabilities: { mode: 'real', wechat: true, sms: true } }));
   const login = nativePage('login', t);
@@ -171,7 +172,7 @@ test('sign-in lets the visitor switch to the password fallback or start a franch
   select('sms');
   assert.equal(login.data.mode, 'sms');
   login.applyForFranchise();
-  assert.deepEqual(calls, [{ method: 'navigateTo', url: '/pages/join/index' }]);
+  assert.deepEqual(calls, [{ method: 'navigateTo', url: '/pages/join/index?recover=1' }]);
 });
 
 test('public home refreshes only the visitor unread state and clears it for a shared member view', async t => {
@@ -229,7 +230,7 @@ test('sign-in resumes the exact guarded notices filter', t => {
   ]);
 });
 
-test('personal activation sends partners back to their report and keeps both HQ roles at the HQ handoff', async t => {
+test('personal activation sends partners back to their report, HQ approval roles stay in the app, and other HQ roles reach the Web handoff', async t => {
   const calls = navigation(t);
   const { createServer } = require('../server/index.cjs');
   const { server, store } = createServer({ dbPath: ':memory:', env: { NODE_ENV: 'test', ADAPTER_MODE: 'mock' } });
@@ -256,6 +257,7 @@ test('personal activation sends partners back to their report and keeps both HQ 
     { actor: 'partnerA', role: 'partner' },
     { actor: 'native_hq_manager', role: 'manager' },
     { actor: 'native_hq_ops', role: 'ops' },
+    { actor: 'native_hq_finance', role: 'finance' },
   ];
   const adminHeaders = { Authorization: 'Bearer ' + manager.token };
   for (const { actor, role } of credentials) {
@@ -282,13 +284,21 @@ test('personal activation sends partners back to their report and keeps both HQ 
       ]);
       continue;
     }
-    assert.equal(login.data.mode, 'staff');
-    assert.equal(login.data.staffPortalUrl, '');
-    assert.equal(login.data.sessionCleanupError, '');
-    assert.equal(api.session(), null);
-    assert.deepEqual(calls, []);
-    const logout = reads.findLast(call => call.path === '/api/auth/logout');
-    await assert.rejects(api.request('/api/context', 'GET', undefined, { Authorization: logout.authorization }), { status: 401 });
+    // R06 移动审批：总管理员与一级管理员留在小程序；其余总部岗位保持 Web 引导。
+    const mobileApproval = role === 'manager' || role === 'ops';
+    if (mobileApproval) {
+      assert.equal(api.session().role, role);
+      assert.deepEqual(calls, [{ method: 'reLaunch',
+        url: role === 'manager' ? '/pages/franchise/index?section=admin' : '/pages/tasks/index' }]);
+    } else {
+      assert.equal(login.data.mode, 'staff');
+      assert.equal(login.data.staffPortalUrl, '');
+      assert.equal(login.data.sessionCleanupError, '');
+      assert.equal(api.session(), null);
+      assert.deepEqual(calls, []);
+      const logout = reads.findLast(call => call.path === '/api/auth/logout');
+      await assert.rejects(api.request('/api/context', 'GET', undefined, { Authorization: logout.authorization }), { status: 401 });
+    }
     const webSession = await api.request('/api/auth/password', 'POST', { username: invite.username, password });
     const webHeaders = { Authorization: 'Bearer ' + webSession.token };
     assert.equal(webSession.role, role);
@@ -297,12 +307,18 @@ test('personal activation sends partners back to their report and keeps both HQ 
     otherLogin.onLoad({ next });
     otherLogin.setData({ username: invite.username, password });
     await otherLogin.passwordLogin();
-    assert.equal(otherLogin.data.mode, 'staff');
-    assert.equal(api.session(), null);
-    assert.deepEqual(calls, []);
-    assert.equal((await api.request('/api/context', 'GET', undefined, webHeaders)).actor, role);
-    login.returnToPublic();
-    assert.deepEqual(calls, [{ method: 'reLaunch', url: '/pages/home/index' }]);
+    if (mobileApproval) {
+      assert.equal(api.session()?.role, role);
+      assert.deepEqual(calls.slice(-1), [{ method: 'reLaunch',
+        url: role === 'manager' ? '/pages/franchise/index?section=admin' : '/pages/tasks/index' }]);
+    } else {
+      assert.equal(otherLogin.data.mode, 'staff');
+      assert.equal(api.session(), null);
+      assert.deepEqual(calls, []);
+      assert.equal((await api.request('/api/context', 'GET', undefined, webHeaders)).actor, role);
+      login.returnToPublic();
+      assert.deepEqual(calls, [{ method: 'reLaunch', url: '/pages/home/index' }]);
+    }
   }
 });
 

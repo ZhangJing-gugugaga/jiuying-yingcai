@@ -139,6 +139,8 @@ function service(store,repo) {
   return write(who,key,'onboarding.submit',p,()=>{
    const prior=p.id===undefined?null:returnedApplication(who,p.id,p.version);
    const scopedSupplement=!!prior&&p.version!==undefined;
+   // A03：新版停止面向未导入用户的截图加盟新申请；存量退回单保留补交路径。
+   core.check(prior||p.id!==undefined,'PORTAL_CLOSED','新版加盟由总部导入名册并在线支付，不再接收截图申请；如需加盟请联系总部',409);
    let cfg;
    if(!scopedSupplement){
     core.check(prior||p.version===undefined,'INPUT','新申请不可指定补交版本');

@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "我的身份",
+  "usingComponents": {
+    "t-icon": "/vendor/tdesign/icon/icon"
+  }
+}

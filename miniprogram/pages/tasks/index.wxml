@@ -1,8 +1,8 @@
 <view class="page compact">
-  <view class="title">{{isPublic ? '通知' : (section==='records' ? '业务记录' : section==='tasks' && status==='resolved' ? '已完成的事项' : (section==='tasks' && status==='all' ? '全部事项' : '我的事项'))}}</view>
+  <view class="title">{{isPublic ? '通知' : (section==='records' ? '业务记录' : section==='tasks' && status==='resolved' ? '已完成的事项' : (section==='tasks' && status==='all' ? '全部事项' : (session && (session.role==='manager' || session.role==='ops') ? '审批待办' : '我的事项')))}}</view>
   <button wx:if="{{!isPublic && section==='tasks' && openedFromNotices && (status==='resolved' || status==='all')}}" class="link" data-section="notices" bindtap="selectSection" disabled="{{busy || openingRecord}}">返回通知</button>
   <view wx:if="{{!isPublic && section==='tasks' && scopeOutlet}}" class="hint">{{scopeName}}</view>
-  <view wx:if="{{session && !isPublic && section==='tasks' && status==='open'}}" class="matters-verification">
+  <view wx:if="{{session && !isPublic && session.role==='partner' && section==='tasks' && status==='open'}}" class="matters-verification">
     <button class="outline" bindtap="openLocation" disabled="{{!state || loading}}">月度位置核验</button>
   </view>
   <view wx:if="{{session && !isPublic && section!=='records' && !(section==='tasks' && (status==='resolved' || status==='all'))}}" class="matters-sections">

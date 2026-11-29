@@ -3,7 +3,7 @@
     <image class="brand-mark" src="/assets/brand-logo.png" mode="aspectFit" aria-hidden="true"/>
     <view class="grow">
       <view class="login-brand-name">九盈英才</view>
-      <view class="title">{{mode==='staff' ? '总部管理端' : mode==='sms' ? '手机验证码登录' : '账号登录'}}</view>
+      <view class="title">{{mode==='staff' ? '总部管理端' : mode==='gate' ? '完善登录资料' : mode==='sms' ? '手机验证码登录' : '账号登录'}}</view>
     </view>
   </view>
 
@@ -58,6 +58,50 @@
     </view>
     <button class="link activation-support" bindtap="contact" disabled="{{busy}}">联系总部客服</button>
   </block>
+  <block wx:elif="{{mode==='gate'}}">
+    <view class="card">
+      <view class="card-title">验证手机号并填写邮箱</view>
+      <view class="hint">按新版要求，完成手机号验证并补齐邮箱后才能浏览成员内容或进入工作区。期间可以退出登录、查看隐私说明或联系总部。</view>
+      <view wx:if="{{error}}" class="error login-error" role="alert">{{error}}</view>
+      <block wx:if="{{!gateIdentity || !gateIdentity.phoneVerified}}">
+        <view class="sms-field">
+          <label class="sms-label" for="gate-mobile">手机号</label>
+          <input id="gate-mobile" class="sms-input" type="number" value="{{gateMobile}}" data-field="gateMobile" bindinput="input"
+            maxlength="11" placeholder="请输入本人手机号" disabled="{{busy}}"/>
+          <view wx:if="{{gatePhoneError}}" class="field-error" aria-live="polite">{{gatePhoneError}}</view>
+        </view>
+        <view class="sms-field">
+          <label class="sms-label" for="gate-code">验证码</label>
+          <view class="sms-code-row">
+            <input id="gate-code" class="sms-input sms-code-input" type="number" value="{{gateCode}}" data-field="gateCode" bindinput="input"
+              maxlength="6" placeholder="请输入短信验证码" disabled="{{busy}}"/>
+            <button class="outline small sms-send" bindtap="gateSendCode" disabled="{{busy || gateResendSeconds}}">{{gateResendSeconds ? gateResendSeconds+'秒后重发' : '获取验证码'}}</button>
+          </view>
+          <view wx:if="{{gateCodeError}}" class="field-error" aria-live="polite">{{gateCodeError}}</view>
+          <!-- DEV_ONLY_START -->
+          <view wx:if="{{gateSmsKind==='mock'}}" class="notice">测试短信未实际发送。{{gateTestCode ? '测试验证码：'+gateTestCode : ''}}</view>
+          <!-- DEV_ONLY_END -->
+        </view>
+        <button class="primary sms-submit" bindtap="gateVerifyPhone" loading="{{busy}}" disabled="{{busy}}">验证手机号</button>
+      </block>
+      <block wx:elif="{{!gateIdentity.emailFilled}}">
+        <view class="notice">手机号已验证{{gateIdentity.mobileChanged ? '，账号与历史记录已保留' : ''}}。还差一步：填写邮箱。</view>
+        <view class="sms-field">
+          <label class="sms-label" for="gate-email">邮箱</label>
+          <input id="gate-email" class="sms-input" type="text" value="{{gateEmail}}" data-field="gateEmail" bindinput="input"
+            maxlength="200" placeholder="用于接收办理通知，例如 name@example.com" disabled="{{busy}}"/>
+          <view wx:if="{{gateEmailError}}" class="field-error" aria-live="polite">{{gateEmailError}}</view>
+        </view>
+        <button class="primary sms-submit" bindtap="gateSaveEmail" loading="{{busy}}" disabled="{{busy}}">保存并继续</button>
+      </block>
+      <view wx:if="{{gateIdentity && gateIdentity.complete}}" class="notice">资料已补齐，正在进入…</view>
+    </view>
+    <view class="login-entry login-footer">
+      <button class="link" bindtap="gateExit" disabled="{{busy}}">退出登录</button>
+      <button class="link" bindtap="contact" disabled="{{busy}}">联系总部</button>
+      <button class="link" bindtap="privacy" disabled="{{busy}}">隐私保护指引</button>
+    </view>
+  </block>
   <view wx:else class="card">
     <view wx:if="{{error}}" class="error login-error" role="alert">{{error}}</view>
     <view wx:if="{{sessionCleanupError}}" class="error login-error" role="alert">{{sessionCleanupError}}</view>
@@ -79,17 +123,25 @@
     </block>
 
     <block wx:elif="{{mode==='sms' && smsEnabled}}">
-        <t-input class="auth-control" label="总部登记手机号" layout="vertical" type="number" value="{{mobile}}" data-field="mobile" bind:change="input" maxlength="{{11}}" placeholder="请输入手机号" disabled="{{busy}}" borderless/>
-        <view>
-          <view class="actions sms-actions">
-            <t-input class="auth-control sms-code" label="验证码" layout="vertical" type="number" value="{{smsCode}}" data-field="smsCode" bind:change="input" maxlength="{{6}}" placeholder="请输入短信验证码" disabled="{{busy}}" borderless/>
-            <button class="outline small" bindtap="sendSms" disabled="{{busy || resendSeconds}}">{{resendSeconds ? resendSeconds+'秒后重发' : '获取验证码'}}</button>
-          </view>
+      <view class="sms-field">
+        <label class="sms-label" for="sms-mobile">手机号</label>
+        <input id="sms-mobile" class="sms-input" type="number" value="{{mobile}}" data-field="mobile" bindinput="input"
+          maxlength="11" placeholder="请输入手机号" disabled="{{busy}}"/>
+        <view wx:if="{{smsMobileError}}" class="field-error" aria-live="polite">{{smsMobileError}}</view>
+      </view>
+      <view class="sms-field">
+        <label class="sms-label" for="sms-code">验证码</label>
+        <view class="sms-code-row">
+          <input id="sms-code" class="sms-input sms-code-input" type="number" value="{{smsCode}}" data-field="smsCode" bindinput="input"
+            maxlength="6" placeholder="请输入短信验证码" disabled="{{busy}}"/>
+          <button class="outline small sms-send" bindtap="sendSms" disabled="{{busy || resendSeconds}}">{{resendSeconds ? resendSeconds+'秒后重发' : '获取验证码'}}</button>
         </view>
+        <view wx:if="{{smsCodeError}}" class="field-error" aria-live="polite">{{smsCodeError}}</view>
         <!-- DEV_ONLY_START -->
         <view wx:if="{{smsMode==='mock'}}" class="notice">测试短信未实际发送。{{devCode ? '测试验证码：'+devCode : ''}}</view>
         <!-- DEV_ONLY_END -->
-        <t-button class="auth-submit" theme="primary" block bind:tap="smsLogin" loading="{{busy}}" disabled="{{busy}}">验证并登录</t-button>
+      </view>
+      <button class="primary sms-submit" bindtap="smsLogin" loading="{{busy}}" disabled="{{busy}}">验证并登录</button>
     </block>
 
     <view class="login-entry">
@@ -98,14 +150,14 @@
       <button class="link" bindtap="contact" disabled="{{busy}}">{{mode==='password' ? '忘记密码' : '联系总部客服'}}</button>
     </view>
   </view>
-  <view wx:if="{{mode!=='activate'}}" class="login-entry login-footer">
-    <button class="link" bindtap="applyForFranchise" disabled="{{busy}}">申请加盟</button>
+  <view wx:if="{{mode!=='activate' && mode!=='gate'}}" class="login-entry login-footer">
+    <button class="link" bindtap="applyForFranchise" disabled="{{busy}}">查询旧加盟申请</button>
     <button class="link" bindtap="visitor" disabled="{{busy}}">浏览集团介绍与网点</button>
     <button class="link" bindtap="privacy">隐私保护指引</button>
   </view>
 
   <!-- DEV_ONLY_START -->
-  <view wx:if="{{development && mode!=='activate'}}" class="card top-gap">
+  <view wx:if="{{development && mode!=='activate' && mode!=='gate'}}" class="card top-gap">
     <button class="link" bindtap="toggleDeveloperTools" aria-expanded="{{developerToolsExpanded}}">开发工具</button>
     <block wx:if="{{developerToolsExpanded}}">
       <picker range="{{choices}}" range-key="name" value="{{index}}" bindchange="select" disabled="{{busy}}"><view class="picker picker-control" hover-class="tap-feedback">{{choices[index].name}}</view></picker>

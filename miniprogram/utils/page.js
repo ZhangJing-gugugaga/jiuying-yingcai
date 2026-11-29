@@ -2,13 +2,13 @@ const api=require('./api');const fmt=require('./format');
 const {track}=require('./track');
 const {go,reLaunch,requiresMember,memberLoginUrl,isTabPage,syncTabBar,nativeSessionLoginUrl}=require('./navigation');
 const publicPages = new Set(['home', 'outlets', 'outlet', 'support', 'profile', 'discover', 'service-detail', 'messages']);
-const targets={
+ const targets={
  report:'report',report_missing:'report',report_returned:'report',exemption_review:'report',reports:'reports',
  bills:'fees',fees:'fees',billing:'fees',bill_unpaid:'fees',bill_overdue:'fees',
  location:'location',location_missing:'location',requests:'requests',support:'support',support_sla:'support',
  agreements:'agreements',refundRequests:'finance',invoiceRequests:'finance',offlinePayments:'finance',
  metric_anomaly:'dashboard',no_data:'dashboard',dashboard:'dashboard',outlets:'outlet',outlet:'outlet',cooperation:'discover',
- training:'training',training_material_returned:'training',join:'join'
+ training:'training',training_material_returned:'training',join:'join',franchise:'franchise',enrollment:'enrollments'
 };
 function canOpenRecord(record){return !record.linkUnavailable&&record.title!=='消费者投诉待协助核实'&&(!!record.taskId||Object.hasOwn(targets,record.target||record.kind||record.type));}
 function pageName(page) {
@@ -139,6 +139,8 @@ async function openRecord(record,{returnStatus,returnPage,onSuccess,onSettled,is
  let r=record;
  if(r.taskId&&(!notice||!r.target||!(r.recordId||r.outlet&&r.month)))r=await api.detail('businessTasks',r.taskId);
  let target=r.target||r.kind||r.type,id=r.recordId||r.ticketId;
+ if(target==='franchise'&&id)return open('franchise',api.query({id}));
+ if(target==='enrollment'&&id)return open('enrollments',api.query({id}));
  if(target==='join'&&id){
    const result=await api.request('/api/onboarding/applications?'+api.query({id}));
    if(!result.items.some(item=>item.id===id))throw new Error('当前账号无法查看这份加盟申请。');

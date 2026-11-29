@@ -58,9 +58,16 @@ function assignedToAnother(state, id, kinds, subject) {
   );
 }
 
+function assignedToSubject(state, id, kinds, subject) {
+  return !!state.businessTasks?.some(task =>
+    task.recordId === id && kinds.includes(task.kind) &&
+    ['open', 'in_progress'].includes(task.status) && task.assigneeUserId === subject
+  );
+}
+
 function hasAssignedAction(state, command, payload, subject) {
   const kinds = businessActions[command];
   return Array.isArray(kinds) ? assignedToAnother(state, payload.id || payload.adjustmentId, kinds, subject) : false;
 }
 
-module.exports = { routingOptions, isRoutable, isActivatedStaff, resolveRule, resolveAssignee, assignedToAnother, hasAssignedAction };
+module.exports = { routingOptions, isRoutable, isActivatedStaff, resolveRule, resolveAssignee, assignedToAnother, assignedToSubject, businessActions, hasAssignedAction };

@@ -18,6 +18,9 @@
   </view>
   <view class="section-title">账号与帮助</view>
   <t-cell-group class="card profile-menu">
+    <navigator wx:if="{{!isPublic}}" url="/pages/identity/index" hover-class="tap-feedback"><t-cell title="我的身份" left-icon="user" arrow hover/></navigator>
+    <navigator wx:if="{{!isPublic}}" url="/pages/enrollments/index" hover-class="tap-feedback"><t-cell title="{{session.role==='partner' ? '学员申请' : '我的报名'}}" left-icon="education" arrow hover/></navigator>
+    <navigator wx:if="{{!isPublic && session.role==='partner'}}" url="/pages/franchise/index" hover-class="tap-feedback"><t-cell title="加盟付款" left-icon="money" arrow hover/></navigator>
     <navigator wx:if="{{!isPublic && hasAccount}}" url="/pages/security/index" hover-class="tap-feedback"><t-cell title="账号安全" left-icon="secured" arrow hover/></navigator>
     <navigator url="/pages/discover/index?section=brand" hover-class="tap-feedback"><t-cell title="集团介绍与服务" left-icon="home" arrow hover/></navigator>
     <navigator url="/pages/discover/index?section=faq" hover-class="tap-feedback"><t-cell title="常见问题" left-icon="help-circle" arrow hover/></navigator>

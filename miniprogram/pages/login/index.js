@@ -10,6 +10,10 @@ const wechatUnavailable='微信登录暂未开放，请使用已开通的登录�
 const smsUnavailable='手机验证码登录暂未开放，请使用账号登录。';
 const unknownRole='当前账号权限无法识别，请核对账号或联系总部客服。';
 const staffPortalPattern=/^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?\/?$/i;
+const mobilePattern=/^1[3-9]\d{9}$/;
+const emailPattern=/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,24}$/;
+// R06 移动审批：总管理员与一级管理员登录后留在小程序办理待办。
+const mobileApprovalRoles=new Set(['manager','ops']);
 const signInErrors={
   INVALID_CREDENTIALS:'账号或密码不正确',
   ACTIVATION_INVALID:'激活码已失效，请联系总部重新领取。',
@@ -33,8 +37,12 @@ Page({
   data:{
     busy:false,error:'',mode:'methods',username:'',password:'',confirmPassword:'',
     activationToken:'',mobile:'',smsCode:'',challengeId:'',resendSeconds:0,
+    smsMobileError:'',smsCodeError:'',
     wechatEnabled:false,smsEnabled:false,activationFields,activationField:'',activationFocus:'',visibleActivationFields:{},channelsLoading:true,
     staffPortalUrl:'',sessionCleanupPending:false,sessionCleanupRequired:false,sessionCleanupError:'',
+    /* R01 资料门禁：登录成功但手机号未验证或邮箱未填时，在同一页完成资料。 */
+    gate:false,gateIdentity:null,gateMobile:'',gateCode:'',gateChallengeId:'',gateResendSeconds:0,gateEmail:'',
+    gatePhoneError:'',gateCodeError:'',gateEmailError:'',gateSmsKind:'',gateTestCode:'',
     /* DEV_ONLY_START */
     development:false,smsMode:'',devCode:'',developerToolsExpanded:false,...development.data,
     /* DEV_ONLY_END */
@@ -55,7 +63,7 @@ Page({
   onShow() {
     const current=api.session();
     const settings=this.loadSettings();
-    if(nativeSessionLoginUrl(current))return Promise.all([this.finishSignIn(current),settings]);
+    if(nativeSessionLoginUrl(current)&&!this.data.gate)return Promise.all([this.finishSignIn(current),settings]);
     return settings;
   },
   onHide() {
@@ -95,12 +103,11 @@ Page({
     this.setData({[field]:e.detail.value,...(this.data.mode==='activate'&&this.data.activationField
       &&(this.data.activationField===field||this.data.activationField==='confirmPassword'&&field==='password')
       ?{error:'',activationField:''}:{})});
-    if(field==='mobile'){
-      this.setData({challengeId:'',smsCode:''});
-      /* DEV_ONLY_START */
-      this.setData({devCode:'',smsMode:''});
-      /* DEV_ONLY_END */
-    }
+    if(field==='mobile')this.setData({challengeId:'',smsCode:'',smsMobileError:'',smsCodeError:''});
+    if(field==='smsCode')this.setData({smsCodeError:''});
+    if(field==='gateMobile')this.setData({gateChallengeId:'',gateCode:'',gatePhoneError:'',gateCodeError:''});
+    if(field==='gateCode')this.setData({gateCodeError:''});
+    if(field==='gateEmail')this.setData({gateEmailError:''});
   },
   mode(e) {
     const {mode:requested}=e.currentTarget.dataset;
@@ -110,6 +117,7 @@ Page({
     if(mode===this.data.mode)return;
     const leavingActivation=this.data.mode==='activate';
     this.setData({mode,error:'',password:'',confirmPassword:'',activationField:'',activationFocus:'',visibleActivationFields:{},
+      smsMobileError:'',smsCodeError:'',
       ...(leavingActivation?{activationToken:''}:{})});
     wx.setNavigationBarTitle?.({title:mode==='activate'?'首次激活':'九盈英才'});
   },
@@ -163,21 +171,49 @@ Page({
       if(!this._unloaded)this.setData({busy:false});
     }
   },
+  async loadGateIdentity() {
+    try{
+      const identity=await api.identity();
+      return identity&&identity.complete===false?identity:null;
+    }catch{
+      return null;
+    }
+  },
   async finishSignIn(session,browse=false) {
     if(!session?.token||api.session()?.token!==session.token){
       this.setData({error:'登录状态已变化，请重新登录。'});
       return;
     }
+    const staff=isStaffRole(session.role);
+    /* R01 资料门禁：所有登录后的成员与总部身份先完成手机号验证与邮箱补齐。 */
+    if(session.role!=='public'){
+      const identity=await this.loadGateIdentity();
+      if(this._unloaded)return;
+      if(identity&&!identity.complete){
+        if(!staff)roleTrial.rememberMember(session);
+        clearInterval(this.smsTimer);clearInterval(this.gateTimer);
+        this.setData({gate:true,mode:'gate',gateIdentity:identity,error:'',username:'',password:'',confirmPassword:'',
+          activationToken:'',mobile:'',challengeId:'',smsCode:'',resendSeconds:0,smsMobileError:'',smsCodeError:'',
+          gateMobile:'',gateCode:'',gateChallengeId:'',gateResendSeconds:0,gateEmail:'',gatePhoneError:'',gateCodeError:'',gateEmailError:'',
+          gateSmsKind:'',gateTestCode:''});
+        wx.setNavigationBarTitle?.({title:'完善登录资料'});
+        return;
+      }
+    }
+    if(staff&&mobileApprovalRoles.has(session.role)){
+      /* R06 移动审批：总管理员与一级管理员留在小程序办理待办。 */
+      this.next=undefined;
+      wx.setNavigationBarTitle?.({title:'九盈英才'});
+      clearInterval(this.smsTimer);
+      this.setData({username:'',password:'',confirmPassword:'',activationToken:'',mobile:'',challengeId:'',smsCode:'',resendSeconds:0,error:''});
+      return reLaunch(session.role==='manager'?'/pages/franchise/index?section=admin':'/pages/tasks/index');
+    }
     if(!nativeSessionLoginUrl(session)){
       /* DEV_ONLY_START */
       roleTrial.rememberMember(session);
       /* DEV_ONLY_END */
-      const next=this.next;
-      this.next=undefined;
-      resumeAfterLogin(!browse&&session.role==='partner'?next:null);
-      return;
+      return this.resumeMember(session,browse);
     }
-    const staff=isStaffRole(session.role);
     if(staff){
       this.next=undefined;
       wx.setNavigationBarTitle?.({title:'九盈英才'});
@@ -188,6 +224,94 @@ Page({
       activationToken:'',mobile:'',challengeId:'',smsCode:'',resendSeconds:0
     });
     await this.endNativeSession(session);
+  },
+  async resumeMember(session,browse=false){
+    const next=this.next;
+    this.next=undefined;
+    if(!browse&&session.role==='partner'&&!next){
+      const orders=await api.franchiseOrders().catch(()=>null);
+      if(this._unloaded||api.session()?.token!==session.token)return;
+      if(orders?.entitlement?.present&&!orders.entitlement.opened&&!orders.entitlement.revoked){
+        return reLaunch('/pages/franchise/index');
+      }
+    }
+    resumeAfterLogin(!browse?next:null);
+  },
+  async completeGate() {
+    const session=api.session();
+    clearInterval(this.gateTimer);
+    this.setData({gate:false,mode:'methods',error:''});
+    wx.setNavigationBarTitle?.({title:'九盈英才'});
+    if(!session)return;
+    if(isStaffRole(session.role)){
+      this.next=undefined;
+      return reLaunch(session.role==='manager'?'/pages/franchise/index?section=admin':'/pages/tasks/index');
+    }
+    return this.resumeMember(session);
+  },
+  gateExit() {
+    if(this.data.busy)return;
+    api.logout();
+  },
+  async gateSendCode() {
+    const {busy,gateResendSeconds,gateMobile}=this.data;
+    if(busy||gateResendSeconds)return;
+    if(!mobilePattern.test(gateMobile))return this.setData({gatePhoneError:'请输入有效的11位手机号。',gateCodeError:''});
+    this.setData({busy:true,gatePhoneError:'',gateCodeError:'',error:''});
+    try {
+      const response=await api.sendIdentityPhoneCode(gateMobile.trim());
+      if(this._unloaded)return;
+      this.setData({gateResendSeconds:response.resendAfter||60,gateChallengeId:response.challengeId,
+        gateSmsKind:response.mode||''});
+      /* DEV_ONLY_START */
+      this.setData({gateTestCode:response.mode==='mock'?response.devCode||'':''});
+      /* DEV_ONLY_END */
+      clearInterval(this.gateTimer);
+      this.gateTimer=setInterval(()=>{
+        const seconds=Math.max(0,this.data.gateResendSeconds-1);
+        this.setData({gateResendSeconds:seconds});
+        if(!seconds)clearInterval(this.gateTimer);
+      },1000);
+    } catch(e) {
+      this.setData({gatePhoneError:e.message});
+    } finally {
+      if(!this._unloaded)this.setData({busy:false});
+    }
+  },
+  async gateVerifyPhone() {
+    const {gateChallengeId,gateMobile,gateCode,busy}=this.data;
+    if(busy)return;
+    if(!gateChallengeId||!/^\d{6}$/.test(gateCode))return this.setData({gateCodeError:'请先获取验证码并填写6位验证码。',gatePhoneError:''});
+    this.setData({busy:true,gateCodeError:'',gatePhoneError:'',error:''});
+    try {
+      const result=await api.verifyIdentityPhone(gateChallengeId,gateCode,gateMobile.trim());
+      api.adoptSessionPatch(result);
+      const identity=await api.identity();
+      if(this._unloaded)return;
+      clearInterval(this.gateTimer);
+      this.setData({gateIdentity:identity,gateMobile:'',gateCode:'',gateChallengeId:'',gateResendSeconds:0,gateSmsKind:'',gateTestCode:''});
+      if(identity?.complete)return this.completeGate();
+    } catch(e) {
+      this.setData({gateCodeError:e.message});
+    } finally {
+      if(!this._unloaded)this.setData({busy:false});
+    }
+  },
+  async gateSaveEmail() {
+    const email=this.data.gateEmail.trim();
+    if(this.data.busy)return;
+    if(!emailPattern.test(email))return this.setData({gateEmailError:'请填写有效的邮箱地址，例如 name@example.com。'});
+    this.setData({busy:true,gateEmailError:'',error:''});
+    try {
+      const identity=await api.updateIdentityProfile({email});
+      if(this._unloaded)return;
+      this.setData({gateIdentity:identity});
+      if(identity?.complete)return this.completeGate();
+    } catch(e) {
+      this.setData({gateEmailError:e.message});
+    } finally {
+      if(!this._unloaded)this.setData({busy:false});
+    }
   },
   async endNativeSession(session) {
     const {token}=session;
@@ -240,6 +364,7 @@ Page({
   onUnload() {
     this._unloaded=true;
     clearInterval(this.smsTimer);
+    clearInterval(this.gateTimer);
   },
   async wechatLogin() {
     if(!this.data.wechatEnabled)return;
@@ -256,8 +381,8 @@ Page({
   async sendSms() {
     const {mobile,busy,resendSeconds}=this.data;
     if(busy||resendSeconds)return;
-    if(!/^1[3-9]\d{9}$/.test(mobile))return this.setData({error:'请输入有效的11位手机号。'});
-    this.setData({busy:true,error:''});
+    if(!mobilePattern.test(mobile))return this.setData({smsMobileError:'请输入有效的11位手机号。',smsCodeError:''});
+    this.setData({busy:true,error:'',smsMobileError:''});
     try {
       const response=await api.sendSms(mobile);
       if(this._unloaded)return;
@@ -282,8 +407,23 @@ Page({
   },
   async smsLogin() {
     const {challengeId,mobile,smsCode}=this.data;
-    if(!challengeId||!/^\d{6}$/.test(smsCode))return this.setData({error:'请先获取验证码并填写6位验证码。'});
-    await this.run(()=>api.verifySms(challengeId,mobile,smsCode));
+    if(!mobilePattern.test(mobile))return this.setData({smsMobileError:'请输入有效的11位手机号。'});
+    if(!challengeId||!/^\d{6}$/.test(smsCode))return this.setData({smsCodeError:'请先获取验证码并填写6位验证码。'});
+    this.setData({busy:true,error:'',smsCodeError:'',smsMobileError:''});
+    try{
+      const session=await api.verifySms(challengeId,mobile,smsCode);
+      if(this._unloaded)return;
+      this.setData({smsCode:''});
+      /* DEV_ONLY_START */
+      this.setData({smsMode:'',devCode:''});
+      /* DEV_ONLY_END */
+      await this.finishSignIn(session);
+    }catch(e){
+      if(this._unloaded)return;
+      this.setData({error:signInErrors[e.code]||e.message});
+    }finally{
+      if(!this._unloaded)this.setData({busy:false});
+    }
   },
   async privacy() {
     try {
@@ -296,7 +436,7 @@ Page({
     if(!this.data.busy)go('support');
   },
   applyForFranchise() {
-    if(!this.data.busy)go('join');
+    if(!this.data.busy)go('join','recover=1');
   },
   async visitor() {
     const session=api.session();

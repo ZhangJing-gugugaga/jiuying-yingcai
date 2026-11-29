@@ -1,0 +1,125 @@
+<view class="page compact">
+  <view class="title">{{scope==='student' ? '我的报名' : '学员申请'}}</view>
+  <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
+  <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
+
+  <view wx:if="{{scope==='partner' && !firstApprovedOutlet}}" class="card">
+    <view class="card-title">学员申请尚未开放</view>
+    <view class="hint">主体的首家网点获批后，这里会显示获授权网点的学员报名。可在工作台先办理网点申请。</view>
+    <button class="outline small" data-page="requests" data-query="type=newOutlet" bindtap="nav" disabled="{{busy}}">申请新增网点</button>
+  </view>
+
+  <block wx:if="{{detail}}">
+    <button class="link" bindtap="backToList" disabled="{{busy}}">返回列表</button>
+    <view class="card enrollment-card" id="enrollment-{{detail.id}}">
+      <view class="row between">
+        <view class="card-title grow">{{detail.courseName}}</view>
+        <text class="badge {{detail.statusTone}}">{{detail.statusText}}</text>
+      </view>
+      <view class="detail-rows">
+        <view class="detail-row"><text>学员</text><text>{{detail.name}}</text></view>
+        <view class="detail-row"><text>网点</text><text>{{detail.outletName}}</text></view>
+        <view class="detail-row"><text>项目</text><text>{{detail.programName}}</text></view>
+        <view class="detail-row"><text>当前版本</text><text>第{{detail.version}}版 · 提交于 {{detail.updatedText}}</text></view>
+        <view wx:if="{{detail.note}}" class="detail-row"><text>备注</text><text>{{detail.note}}</text></view>
+        <view wx:if="{{detail.returnNote}}" class="enrollment-return"><text>退回原因：{{detail.returnNote}}</text></view>
+      </view>
+
+      <block wx:if="{{detail.materials.length}}">
+        <view class="section-title">报名材料</view>
+        <view wx:for="{{detail.materials}}" wx:key="id" class="row between enrollment-material">
+          <text class="grow">{{item.name}}</text>
+          <button class="link" data-id="{{item.id}}" data-name="{{item.name}}" data-type="{{item.type}}" bindtap="openMaterial" disabled="{{busy}}">查看</button>
+        </view>
+      </block>
+      <view wx:if="{{!detail.materials.length}}" class="hint">本单未附材料。</view>
+
+      <view wx:if="{{scope==='student'}}" class="actions">
+        <button wx:if="{{detail.canWithdraw}}" class="outline small" data-id="{{detail.id}}" bindtap="withdraw" disabled="{{busy}}">撤回申请</button>
+        <button wx:if="{{detail.canResubmit}}" class="primary small" data-id="{{detail.id}}" bindtap="openResubmitForm" disabled="{{busy}}">按退回意见重提</button>
+        <button wx:if="{{detail.canCancel}}" class="outline small" data-id="{{detail.id}}" bindtap="openCancelForm" disabled="{{busy}}">申请取消</button>
+      </view>
+      <view wx:if="{{scope!=='student' && detail.canReview}}" class="actions">
+        <button class="primary small" data-id="{{detail.id}}" data-action="approve" bindtap="openReviewForm" disabled="{{busy}}">通过</button>
+        <button class="outline small" data-id="{{detail.id}}" data-action="return" bindtap="openReviewForm" disabled="{{busy}}">退回补件</button>
+      </view>
+      <view wx:if="{{scope!=='student' && detail.canHandleCancel}}" class="actions">
+        <button class="primary small" data-id="{{detail.id}}" data-action="cancelApprove" bindtap="openReviewForm" disabled="{{busy}}">同意取消</button>
+        <button class="outline small" data-id="{{detail.id}}" data-action="cancelReject" bindtap="openReviewForm" disabled="{{busy}}">驳回取消</button>
+      </view>
+
+      <view wx:if="{{reviewForm && reviewForm.id===detail.id}}" class="card enrollment-inline-form">
+        <view class="sms-label">{{reviewForm.action==='return' ? '退回原因（必填，写明需补填的字段或补传的材料）' : reviewForm.action==='approve' ? '通过意见（选填）' : reviewForm.action==='cancelApprove' ? '同意取消意见（选填）' : '驳回取消意见（选填）'}}</view>
+        <textarea class="enrollment-textarea" value="{{reviewForm.note}}" bindinput="reviewInput" maxlength="800" placeholder="请填写审核意见" disabled="{{busy}}"/>
+        <view class="actions">
+          <button class="primary small" bindtap="submitReview" loading="{{busy}}" disabled="{{busy}}">确认提交</button>
+          <button class="link" bindtap="closeReviewForm" disabled="{{busy}}">取消</button>
+        </view>
+      </view>
+
+      <view wx:if="{{resubmitForm && resubmitForm.id===detail.id}}" class="card enrollment-inline-form">
+        <view class="card-title">按退回意见重提</view>
+        <view wx:if="{{resubmitForm.materialsNotice}}" class="notice">{{resubmitForm.materialsNotice}}</view>
+        <view class="sms-label">学员姓名（可按退回意见更正）</view>
+        <input class="enrollment-input" value="{{resubmitForm.name}}" bindinput="resubmitNameInput" maxlength="40" disabled="{{busy}}"/>
+        <view class="sms-label">补充说明（选填）</view>
+        <textarea class="enrollment-textarea" value="{{resubmitForm.note}}" bindinput="resubmitInput" maxlength="500" placeholder="可说明补充内容" disabled="{{busy}}"/>
+        <view wx:if="{{uploadingMaterial}}" class="hint">正在处理所选材料…</view>
+        <view wx:for="{{resubmitForm.materialGroups}}" wx:for-item="group" wx:key="label" class="enroll-material-group">
+          <view class="hint">{{group.required ? '必传' : '选传'}}：{{group.label}}</view>
+          <view class="actions">
+            <button class="outline small" aria-label="{{group.label}}，上传图片" data-requirement="{{group.requirement}}" bindtap="chooseResubmitMaterial" disabled="{{busy || uploadingMaterial}}">上传图片</button>
+            <button class="outline small" aria-label="{{group.label}}，选择 PDF 文件" data-requirement="{{group.requirement}}" bindtap="chooseResubmitFile" disabled="{{busy || uploadingMaterial}}">选择 PDF 文件</button>
+          </view>
+          <view wx:for="{{group.files}}" wx:for-item="file" wx:key="id" class="row between enrollment-material">
+            <text class="grow">{{file.name}}</text>
+            <button class="link" aria-label="移除{{file.name}}" data-id="{{file.id}}" bindtap="removeResubmitMaterial" disabled="{{busy || uploadingMaterial}}">移除</button>
+          </view>
+        </view>
+        <view class="actions">
+          <button class="primary small" bindtap="submitResubmit" loading="{{busy}}" disabled="{{busy || uploadingMaterial}}">重新提交</button>
+          <button class="link" bindtap="closeResubmitForm" disabled="{{busy || uploadingMaterial}}">取消</button>
+        </view>
+      </view>
+
+      <view wx:if="{{cancelForm && cancelForm.id===detail.id}}" class="card enrollment-inline-form">
+        <view class="card-title">申请取消报名</view>
+        <view class="hint">已通过的报名提交取消申请后，由网点负责人处理。</view>
+        <view class="sms-label">取消原因（选填）</view>
+        <textarea class="enrollment-textarea" value="{{cancelForm.reason}}" bindinput="cancelInput" maxlength="300" placeholder="请说明取消原因" disabled="{{busy}}"/>
+        <view class="actions">
+          <button class="primary small" bindtap="submitCancel" loading="{{busy}}" disabled="{{busy}}">提交取消申请</button>
+          <button class="link" bindtap="closeCancelForm" disabled="{{busy}}">取消</button>
+        </view>
+      </view>
+
+      <view class="section-title">办理历史</view>
+      <view wx:for="{{detail.historyRows}}" wx:key="index" class="enrollment-history">
+        <view class="row between">
+          <text class="grow">{{item.versionText}} · {{item.statusText}}</text>
+          <text class="muted">{{item.atText}}</text>
+        </view>
+        <view wx:if="{{item.note}}" class="muted">{{item.note}}</view>
+        <view wx:if="{{item.materialsText}}" class="muted">{{item.materialsText}}</view>
+      </view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{listLoading && !rows.length}}" class="loading">正在加载…</view>
+    <view wx:if="{{listError}}" class="error">{{listError}}<button class="link top-gap" bindtap="reloadEnrollments">重试</button></view>
+    <view wx:for="{{rows}}" wx:key="id" class="card" id="enrollment-{{item.id}}">
+      <view class="row between">
+        <view class="card-title grow">{{item.courseName}}</view>
+        <text class="badge {{item.statusTone}}">{{item.statusText}}</text>
+      </view>
+      <view class="muted">{{item.outletName}} · {{item.programName}}</view>
+      <view class="muted">{{item.name}} · 第{{item.version}}版 · {{item.updatedText}}</view>
+      <view wx:if="{{item.returnNote}}" class="hint">退回原因：{{item.returnNote}}</view>
+      <button class="link" data-id="{{item.id}}" bindtap="openDetail" disabled="{{busy}}">{{scope==='student' ? '查看原单' : '办理申请'}}</button>
+    </view>
+    <t-empty wx:if="{{hasLoaded && !loading && !listLoading && !listError && !rows.length}}" class="native-empty" icon="file"
+      description="{{scope==='student' ? '还没有报名记录。可从网点详情选择项目与课程报名。' : '授权网点暂无学员申请。'}}"/>
+    <button wx:if="{{scope==='student' && hasLoaded && !loading}}" class="outline" data-page="enroll" bindtap="nav" disabled="{{busy}}">去报名</button>
+  </block>
+</view>

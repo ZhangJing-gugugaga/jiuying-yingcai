@@ -34,16 +34,17 @@
       </view>
     </block>
     <block wx:if="{{type==='newOutlet'}}">
+      <view class="hint">首次提交仅需网点名称和详细地址；地图点位、现场照片、开业日期和电话均可选，找不到准确位置仍可提交，交总部核对。</view>
       <view class="field"><label>网点名称</label><input data-field="name" value="{{form.name}}" bindinput="input"/></view>
       <view class="field"><label>国家或地区代码（选填）</label><input data-field="countryCode" value="{{form.countryCode}}" bindinput="input" maxlength="2" placeholder="留空为中国大陆，例如 SG 为新加坡"/></view>
       <view class="two-col">
-        <view class="field"><label>所在省份（境外可留空）</label><input data-field="province" value="{{form.province}}" bindinput="input"/></view>
-        <view class="field"><label>所在城市</label><input data-field="city" value="{{form.city}}" bindinput="input"/></view>
+        <view class="field"><label>所在省份（选填）</label><input data-field="province" value="{{form.province}}" bindinput="input"/></view>
+        <view class="field"><label>所在城市（选填）</label><input data-field="city" value="{{form.city}}" bindinput="input"/></view>
       </view>
-      <view class="field"><label>所在区县（境外可留空）</label><input data-field="district" value="{{form.district}}" bindinput="input"/></view>
-      <view class="field"><label>联系电话</label><input type="text" data-field="phone" maxlength="32" value="{{form.phone}}" bindinput="input"/></view>
+      <view class="field"><label>所在区县（选填）</label><input data-field="district" value="{{form.district}}" bindinput="input"/></view>
+      <view class="field"><label>联系电话（选填）</label><input type="text" data-field="phone" maxlength="32" value="{{form.phone}}" bindinput="input"/></view>
       <view class="field">
-        <label>预计开业日期</label>
+        <label>预计开业日期（选填）</label>
         <picker mode="date" data-field="opening" value="{{form.opening}}" bindchange="input"><view class="picker picker-control">{{form.opening || '选择日期'}}</view></picker>
       </view>
     </block>
@@ -56,11 +57,12 @@
       <view class="actions">
         <button class="outline" data-manual="true" bindtap="locate" disabled="{{busy || loading || locating}}">地图选址</button>
         <button class="outline" data-manual="false" bindtap="locate" disabled="{{busy || loading || locating}}">获取当前位置</button>
-        <button class="outline" bindtap="photo" loading="{{uploadingPhoto}}" disabled="{{busy || loading || uploadingPhoto}}">上传现场照片</button>
+        <button wx:if="{{type==='locationChange'}}" class="outline" bindtap="photo" loading="{{uploadingPhoto}}" disabled="{{busy || loading || uploadingPhoto}}">上传现场照片</button>
         <view wx:if="{{uploadingPhoto && photoProgress !== null}}" class="hint">{{photoProgress===100 ? '照片已传输，正在检查…' : '照片上传中 ' + photoProgress + '%'}}</view>
       </view>
       <view wx:if="{{locating}}" class="hint">正在确认位置，请稍候。</view>
       <view wx:if="{{coords}}" class="hint">{{coords.source==='gps' ? '已获取当前位置。' : '已在地图上确认位置。'}}提交后由总部核验。</view>
+      <view wx:if="{{type==='newOutlet' && !coords}}" class="hint">未选点位也可以提交，总部会按地址核对。</view>
       <image wx:if="{{preview}}" src="{{preview}}" class="photo" mode="aspectFill"/>
     </block>
     <block wx:if="{{type==='pauseFee'}}">
@@ -109,8 +111,8 @@
     <view class="action-dock">
       <view wx:if="{{error && !loading}}" class="error">{{error}}</view>
       <view wx:if="{{type!=='newOutlet' && !outlets[outletIndex].id && !loading}}" class="hint">{{boundOutlet ? '无法核验此网点，请从原网点入口重新打开。' : '请先选择办理申请的网点。'}}</view>
-      <view wx:if="{{(type==='newOutlet' || type==='locationChange') && (!coords || !photo)}}" class="hint">还缺{{!coords ? '地图位置' : ''}}{{!coords && !photo ? '、' : ''}}{{!photo ? '现场照片' : ''}}</view>
-      <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || loading || locating || uploadingPhoto || (type!=='newOutlet' && !outlets[outletIndex].id) || ((type==='newOutlet' || type==='locationChange') && (!coords || !photo))}}">{{supplementId ? '提交补充资料' : (type==='accountChange' ? '提交变更申请' : '提交申请')}}</button>
+      <view wx:if="{{type==='locationChange' && !coords}}" class="hint">迁址待审期间该网点暂停接收新报名；未选点位也可以提交，由总管理员按地址核对。</view>
+      <button class="primary" bindtap="submit" loading="{{busy}}" disabled="{{busy || loading || locating || uploadingPhoto || (type!=='newOutlet' && !outlets[outletIndex].id)}}">{{supplementId ? '提交补充资料' : (type==='accountChange' ? '提交变更申请' : '提交申请')}}</button>
     </view>
   </view>
   <block wx:if="{{viewMode==='list'}}">
@@ -133,6 +135,15 @@
     <view wx:if="{{item.result}}" class="notice">{{item.status==='returned' || item.status==='supplement' ? '总部补件意见' : '总部处理意见'}}<view>{{item.result}}</view></view>
     <button wx:if="{{viewMode==='detail' && item.progress.billId}}" class="outline small" data-id="{{item.id}}" bindtap="openCreditBill">查看原抵扣账单</button>
     <view wx:if="{{viewMode==='detail' && item.status==='pending'}}" class="hint">申请已提交。总部处理后可在这里查看结果。</view>
+    <view wx:if="{{viewMode==='detail' && item.canReview}}" class="card review-card top-gap">
+      <view class="card-title">总部审批</view>
+      <textarea class="textarea" maxlength="800" placeholder="退回请写明需补充的字段或材料；通过可填写意见" value="{{reviewNote}}" bindinput="reviewInput"></textarea>
+      <view wx:if="{{reviewError}}" class="error">{{reviewError}}</view>
+      <view class="row between top-gap">
+        <button class="outline small" data-id="{{item.id}}" data-decision="return" bindtap="reviewRequest" disabled="{{reviewBusy}}">退回补件</button>
+        <button class="primary small" data-id="{{item.id}}" data-decision="approve" bindtap="reviewRequest" disabled="{{reviewBusy}}">通过</button>
+      </view>
+    </view>
     <view wx:if="{{viewMode==='detail' && item.canApplyPauseFee}}" class="hint top-gap">暂停收费需要另行申请，由总部审核。</view>
     <button wx:if="{{viewMode==='detail' && item.canApplyPauseFee}}" class="link top-gap" data-id="{{item.id}}" bindtap="applyPauseFee">另行申请暂停收费</button>
     <view wx:if="{{viewMode==='detail' && item.canApplyPauseBusiness}}" class="hint top-gap">暂停收费申请只涉及费用。如需暂停营业，可另行提交申请。</view>

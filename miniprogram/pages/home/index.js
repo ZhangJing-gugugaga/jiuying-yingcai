@@ -9,7 +9,7 @@ const roleTrial=require('../../development/role-trial');
 /* DEV_ONLY_END */
 const homeShare={title:'九盈英才集团与网点服务',path:'/pages/home/index?scope=public',query:'scope=public'};
 const serviceTiles=[
-  ['education','blue'],['book-open','sky'],['service','violet'],['layers','gold'],['chart-bar','green']
+  ['education','blue'],['book-open','sky'],['service','violet'],['layers','gold'],['chart-bar','green'],['flag','red']
 ];
 const firstOutletLoading={status:'loading',detail:'正在确认申请进度…'};
 const firstOutletError={status:'error',detail:'暂时无法确认申请进度。'};
@@ -42,7 +42,7 @@ const viewData={
   recentError:false,taskLoading:false,recentLoading:false,trainingLoading:false,openingTask:false,taskOpenError:'',
   moreBusiness:false,
   unreadNoticeCount:0,brandMark:null,groupIntro:null,publishedServices:[],headquartersPhone:'',
-  headquartersAddress:null,officialWechat:null,headquartersQrLoading:false
+  headquartersAddress:null,officialWechat:null,headquartersQrLoading:false,studentView:false,studentServicesLoading:false
 };
 const home=define({
   collections:[{name:'outlets',visible(){return !this.data.publicView&&!this.data.isPublic&&this.data.session?.role==='partner';}},
@@ -90,17 +90,17 @@ const home=define({
       const contents=state.publicContents||[];
       const groupIntro=retainPublicCover(contents.find(record=>record.key==='brand')||null,this.data.groupIntro);
       const groupSummary=(groupIntro?.summary || groupIntro?.body || groupIntro?.text || groupIntro?.intro || '').trim().split(/\r?\n\s*\r?\n/,1)[0];
-      const publishedServices=contents.filter(record=>/^service-[1-5]$/.test(record.key))
-        .sort((first,second)=>first.key.localeCompare(second.key))
+      const publishedServices=contents.filter(record=>/^service-[1-6]$/.test(record.key))
+        .sort((first,second)=>Number(first.key.slice(-1))-Number(second.key.slice(-1)))
         .map(record=>{
-          const [tileIcon,tileTone]=serviceTiles[Number(record.key.slice(-1))-1];
+          const [tileIcon,tileTone]=serviceTiles[Number(record.key.slice(-1))-1]||['layers','blue'];
           const previous=this.data.publishedServices.find(service=>service.id===record.id);
           return {...retainPublicCover(record,previous),tileIcon,tileTone};
         });
       const phone=String(state.support?.settings?.phone||'').replace(/[\s()-]/g,'');
       const headquartersAddress=contents.find(record=>record.key==='headquarters-address'&&record.text)||null;
       const officialWechat=contents.find(record=>record.key==='official-wechat'&&record.imageId)||null;
-      this.setData({publicView:true,groupIntro,groupSummary,publishedServices,headquartersPhone:/^\+?\d{5,20}$/.test(phone)?phone:'',
+      this.setData({publicView:true,studentView:false,groupIntro,groupSummary,publishedServices,headquartersPhone:/^\+?\d{5,20}$/.test(phone)?phone:'',
         headquartersAddress,officialWechat,
         openTotal:null,taskError:false,...(!isVisitor?{unreadNoticeCount:0}:{})});
       this.updatePublicShareMenu();
@@ -119,6 +119,14 @@ const home=define({
           }
         }):null
       ]);
+      return;
+    }
+    // 学员首页：个人身份不再落入空白加盟商工作台，直接提供报名与进度入口。
+    if(api.session()?.role==='person'||String(state.actor||'').startsWith('person:')){
+      if(serial!==this._serial)return;
+      this.setData({studentView:true,publicView:false,publicLanding:false,managerName:'',openTotal:null,taskError:false,
+        activeRows:[],recentRows:[],firstOutlet:null,outletCount:null,publishedServices:[],studentServicesLoading:true});
+      this.loadStudentServices(serial);
       return;
     }
     const view=this._homeView;
@@ -293,6 +301,21 @@ const home=define({
     this.query={};
     this.setData({publicLanding:false});
     return this.refresh();
+  },
+  async loadStudentServices(serial){
+    try{
+      const page=await api.collection('publicContents',{limit:100},this);
+      const contents=page?.items||[];
+      const publishedServices=contents.filter(record=>/^service-[1-6]$/.test(record.key))
+        .sort((first,second)=>Number(first.key.slice(-1))-Number(second.key.slice(-1)))
+        .map(record=>{
+          const [tileIcon,tileTone]=serviceTiles[Number(record.key.slice(-1))-1]||['layers','blue'];
+          return {...record,tileIcon,tileTone};
+        });
+      if(serial===this._serial)this.setData({publishedServices,studentServicesLoading:false});
+    }catch(error){
+      if(serial===this._serial)this.setData({publishedServices:[],studentServicesLoading:false});
+    }
   },
   openService(e){
     const id=e.currentTarget.dataset.id;
