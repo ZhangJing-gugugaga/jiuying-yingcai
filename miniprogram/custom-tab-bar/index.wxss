@@ -40,8 +40,8 @@
 }
 
 .activity-tab-icon {
-  width: max(46rpx, 23px);
-  height: max(46rpx, 23px);
+  width: max(42rpx, 21px);
+  height: max(42rpx, 21px);
   flex: none;
 }
 
@@ -49,4 +49,17 @@
   white-space: normal;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+.activity-tab-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max(80rpx, 40px);
+  height: max(52rpx, 26px);
+  border-radius: 999rpx;
+}
+
+.activity-tab-active .activity-tab-symbol {
+  background-color: var(--brand-soft);
 }

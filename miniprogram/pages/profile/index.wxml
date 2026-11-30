@@ -1,12 +1,11 @@
-<view class="page tab-page">
-  <view class="title">我的</view>
+<view class="page tab-page profile-page">
   <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
   <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
-  <view wx:if="{{isPublic || hasAccount}}" class="card profile-account row">
+  <view wx:if="{{isPublic || session}}" class="card profile-account row">
     <view class="avatar" aria-hidden="true"><t-icon name="user" size="44rpx"/></view>
     <view class="grow">
-      <view class="card-title">{{isPublic ? '访客' : managerName || '加盟商账号'}}</view>
-      <view wx:if="{{isPublic}}" class="muted">登录后可管理网点和经营数据。</view>
+      <view class="card-title">{{isPublic ? '访客' : managerName || (session.role==='person' ? '学员' : session.role==='manager' ? '总管理员' : session.role==='ops' ? '一级管理员' : '当前账号')}}</view>
+      <view wx:if="{{isPublic}}" class="muted">登录后办理报名及经营事项。</view>
       <view wx:if="{{organizationName && !isPublic}}" class="muted">{{organizationName}}</view>
       <view wx:if="{{outletCount !== null && !isPublic}}" class="muted">管理 {{outletCount}} 家网点</view>
     </view>
@@ -16,18 +15,28 @@
     <text class="muted">部分账号资料暂时无法显示。</text>
     <button class="link" bindtap="refresh">刷新资料</button>
   </view>
-  <view class="section-title">账号与帮助</view>
+  <view wx:if="{{!isPublic}}" class="section-title">账号与业务</view>
+  <t-cell-group wx:if="{{!isPublic}}" class="card profile-menu">
+    <navigator wx:if="{{!isPublic}}" url="/pages/identity/index" hover-class="tap-feedback"><t-cell title="我的身份" description="账号资料与授权身份" left-icon="user" arrow hover/></navigator>
+    <navigator url="/pages/enrollments/index" hover-class="tap-feedback"><t-cell title="{{session.role==='person' ? '我的报名' : '学员申请'}}" left-icon="education" arrow hover/></navigator>
+    <navigator wx:if="{{!isPublic && session.role==='partner'}}" url="/pages/franchise/index" hover-class="tap-feedback"><t-cell title="加盟付款" description="原订单与办理进度" left-icon="money" arrow hover/></navigator>
+    <navigator wx:if="{{!isPublic && hasAccount}}" url="/pages/security/index" hover-class="tap-feedback"><t-cell title="账号安全" description="登录方式与资料变更" left-icon="secured" arrow hover/></navigator>
+    <navigator wx:if="{{session.role==='partner'}}" url="/pages/agreements/index" hover-class="tap-feedback"><t-cell title="服务协议" description="签约状态与历史版本" left-icon="file" arrow hover/></navigator>
+    <navigator wx:if="{{session.role==='manager' || session.role==='ops'}}" url="/pages/tasks/index" hover-class="tap-feedback"><t-cell title="审批工作台" description="查看本人待办" left-icon="task" arrow hover/></navigator>
+  </t-cell-group>
+  <view class="section-title">帮助</view>
   <t-cell-group class="card profile-menu">
-    <navigator wx:if="{{!isPublic}}" url="/pages/identity/index" hover-class="tap-feedback"><t-cell title="我的身份" left-icon="user" arrow hover/></navigator>
-    <navigator wx:if="{{!isPublic}}" url="/pages/enrollments/index" hover-class="tap-feedback"><t-cell title="{{session.role==='partner' ? '学员申请' : '我的报名'}}" left-icon="education" arrow hover/></navigator>
-    <navigator wx:if="{{!isPublic && session.role==='partner'}}" url="/pages/franchise/index" hover-class="tap-feedback"><t-cell title="加盟付款" left-icon="money" arrow hover/></navigator>
-    <navigator wx:if="{{!isPublic && hasAccount}}" url="/pages/security/index" hover-class="tap-feedback"><t-cell title="账号安全" left-icon="secured" arrow hover/></navigator>
+    <navigator wx:if="{{session}}" url="/pages/messages/index" hover-class="tap-feedback"><t-cell title="站内通知" description="查看与业务相关的消息" left-icon="notification" arrow hover/></navigator>
     <navigator url="/pages/discover/index?section=brand" hover-class="tap-feedback"><t-cell title="集团介绍与服务" left-icon="home" arrow hover/></navigator>
     <navigator url="/pages/discover/index?section=faq" hover-class="tap-feedback"><t-cell title="常见问题" left-icon="help-circle" arrow hover/></navigator>
     <navigator url="/pages/support/index?section=home" hover-class="tap-feedback"><t-cell title="联系总部" left-icon="service" arrow hover/></navigator>
   </t-cell-group>
   <view class="card">
-    <button class="profile-favorites-button" bindtap="toggleFavorites" aria-expanded="{{showFavorites}}">{{showFavorites ? '收起收藏的网点' : '收藏的服务网点'}}</button>
+    <button class="profile-favorites-button" bindtap="toggleFavorites" aria-expanded="{{showFavorites}}">
+      <t-icon name="star" size="34rpx" aria-hidden="true"/>
+      <text class="grow">{{showFavorites ? '收起收藏的网点' : '收藏的服务网点'}}</text>
+      <t-icon name="{{showFavorites ? 'chevron-up' : 'chevron-down'}}" size="30rpx" aria-hidden="true"/>
+    </button>
     <block wx:if="{{showFavorites}}">
       <view class="muted">收藏仅保存在本机。</view>
       <view wx:if="{{favoritesLoading}}" class="loading">正在加载收藏…</view>

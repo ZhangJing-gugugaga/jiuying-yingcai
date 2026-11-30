@@ -2,7 +2,7 @@ const {define,api,go}=require('../../utils/page');
 const {favorites,changeFavorite}=require('../../utils/public-outlet-preferences');
 
 Page(define({
-  collections:[{name:'accounts',visible(){return !this.data.isPublic;}}],
+  collections:[{name:'accounts',visible(){return this.data.session?.role==='partner';}}],
   data:{hasAccount:false,managerName:'',organizationName:'',outletCount:null,detailsUnavailable:false,
     version:'',showFavorites:false,favoriteRows:[],unavailableFavorites:0,favoritesLoading:false,favoritesError:''},
   load(){
@@ -12,7 +12,7 @@ Page(define({
     }catch{}
   },
   async loaded(state) {
-    const account=state.accounts.find(item=>item.actor===state.actor);
+    const account=state.accounts?.find(item=>item.actor===state.actor);
     if(!account){
       this.setData({hasAccount:false,managerName:'',organizationName:'',outletCount:null,detailsUnavailable:false});
       if(this.data.showFavorites)await this.loadFavorites();

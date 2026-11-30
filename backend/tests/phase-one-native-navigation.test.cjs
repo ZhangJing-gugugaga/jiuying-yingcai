@@ -91,14 +91,19 @@ test('a fresh contact view ignores the old tab context and a ticket keeps its ex
   ]);
 });
 
-test('my account keeps account actions without duplicating workbench destinations', () => {
+test('my account groups account actions and gates business shortcuts by role', () => {
   const profile = markup('profile');
   assert.deepEqual([...profile.matchAll(/data-page="([a-z-]+)"/g)].map(match => match[1]), ['login']);
   assert.deepEqual([...profile.matchAll(/<navigator\b[^>]*\burl="([^"]+)"/g)].map(match => match[1]), [
     '/pages/identity/index', '/pages/enrollments/index', '/pages/franchise/index',
-    '/pages/security/index', '/pages/discover/index?section=brand',
+    '/pages/security/index', '/pages/agreements/index', '/pages/tasks/index', '/pages/messages/index',
+    '/pages/discover/index?section=brand',
     '/pages/discover/index?section=faq', '/pages/support/index?section=home',
   ]);
+  assert.match(profile, /wx:if="{{session\.role==='partner'}}" url="\/pages\/agreements\/index"/);
+  assert.match(profile, /wx:if="{{session\.role==='manager' \|\| session\.role==='ops'}}" url="\/pages\/tasks\/index"/);
+  assert.match(profile, /wx:if="{{session}}" url="\/pages\/messages\/index"/);
+  assert.match(profile, /<navigator url="\/pages\/enrollments\/index"[^>]*><t-cell title="{{session\.role==='person' \? '我的报名' : '学员申请'}}"/);
   assert.match(profile, /bindtap="privacy"/);
   assert.match(profile, /bindtap="logout"/);
 });

@@ -87,6 +87,12 @@ async function verify() {
       await page.locator('.nav-link[data-page="' + pageName + '"]').click();
       await page.locator('#workspace-body h1').first().waitFor();
     };
+    const openRecord = async (action, id) => {
+      const choices = page.locator('.record-choice');
+      const choice = id ? choices.and(page.locator('[data-record-id="' + id + '"]')) : choices.first();
+      await choice.click();
+      await page.locator('.record-selection:visible [data-action="' + action + '"]').click();
+    };
     const closeModal = async () => {
       await page.locator('#modal button[data-action="close"]').click();
       await page.locator('dialog[open]').waitFor({ state: 'hidden' });
@@ -157,7 +163,7 @@ async function verify() {
     await page.getByText(order.id).first().waitFor();
     assert.match(await page.locator('#workspace-body').innerText(), /已付款待总部确认/);
     await screenshot('04-orders-list.png');
-    await page.locator('[data-action="nf-order-detail"]').first().click();
+    await openRecord('nf-order-detail');
     await page.locator('dialog[open]').waitFor();
     await page.getByText('确认到账').waitFor();
     await screenshot('05-order-detail-pending.png');
@@ -191,7 +197,7 @@ async function verify() {
     await nav('enrollments');
     await page.getByText('刘同学').first().waitFor();
     await screenshot('07-enrollments-list.png');
-    await page.locator('[data-action="nf-enrollment-detail"]').first().click();
+    await openRecord('nf-enrollment-detail');
     await page.locator('dialog[open]').waitFor();
     assert.match(await page.locator('#modalBody').innerText(), /报名材料/);
     assert.equal(await page.locator('#modalBody [data-action="nf-material"]').count(), 1);
@@ -221,7 +227,7 @@ async function verify() {
     const fundId = refundReq.body.data.fundRequests[0].id;
 
     await nav('orders');
-    await page.locator('[data-action="nf-order-detail"]').first().click();
+    await openRecord('nf-order-detail');
     await page.locator('dialog[open]').waitFor();
     await page.getByText('退款申请 · ' + fundId).waitFor();
     await page.locator('#modalBody form[data-newflow="fund-review"] button[value="approve"]').click();
@@ -263,9 +269,7 @@ async function verify() {
     assert.equal(activated.status(), 200, await activated.text());
     await login('manager');
     await nav('enrollments');
-    const reassignRow = page.locator('tr').filter({ hasText: '改派学员' }).first();
-    await reassignRow.waitFor();
-    await reassignRow.locator('[data-action="nf-enrollment-detail"]').click();
+    await openRecord('nf-enrollment-detail', enrollment2Id);
     await page.locator('dialog[open]').waitFor();
     const reassignForm = page.locator('#modalBody form[data-newflow="enrollment-reassign"]');
     await reassignForm.waitFor();
@@ -277,7 +281,7 @@ async function verify() {
     assert.equal(enrollment2Detail.body.data.assignee.subject, 'browser_reassign');
     assert.equal(enrollment2Detail.body.data.assigneeHistory.at(-1).reason, '撤权后由总部改派个人运营接办');
     // 重新打开原单，核对页面回显的新经办人与改派记录
-    await reassignRow.locator('[data-action="nf-enrollment-detail"]').click();
+    await openRecord('nf-enrollment-detail', enrollment2Id);
     await page.locator('dialog[open]').waitFor();
     const openBody = page.locator('dialog[open] #modalBody');
     await openBody.getByText('改派记录').waitFor();
@@ -295,7 +299,7 @@ async function verify() {
     await personalLogin.locator('[name="password"]').fill('Browser-Reassign-12345');
     await personalLogin.getByRole('button', {name:'登录工作空间'}).click();
     await nav('enrollments');
-    await page.locator('[data-action="nf-enrollment-detail"][data-id="' + enrollment2Id + '"]').click();
+    await openRecord('nf-enrollment-detail', enrollment2Id);
     assert.equal(await page.locator('[data-action="nf-enrollment-detail"][data-id="' + enrollmentId + '"]').count(), 0);
     assert.equal(await page.locator('dialog[open] [data-newflow="enrollment-reassign"]').count(), 0);
     await page.locator('dialog[open] [data-newflow="enrollment-review"] button[type="submit"]').click();
@@ -349,7 +353,8 @@ async function verify() {
     await recheckForm.locator('button[type="submit"]').click();
     await page.getByText('已保存至后台数据库').waitFor();
     await nav('requests');
-    const recheckCard = page.locator('.record').filter({ hasText: '历史网点补审' }).first();
+    await page.locator('.record-choice').filter({hasText: '历史网点补审'}).first().click();
+    const recheckCard = page.locator('.record-selection:visible .record').filter({ hasText: '历史网点补审' });
     await recheckCard.waitFor();
     assert.match(await recheckCard.innerText(), /衡阳示范网点C|历史网点补审/, '补审申请保留原网点信息');
     await recheckCard.locator('form[data-command="review.request"] select[name="decision"]').selectOption('approve');
@@ -391,7 +396,7 @@ async function verify() {
     assert.ok(exception,'总部可读取迟到成功异常');
     await login('manager');
     await nav('orders');
-    await page.getByText('渠道交易待核对').waitFor();
+    await page.getByRole('heading', {name:'渠道交易待核对',exact:true}).waitFor();
     const exceptionForm=page.locator('form[data-newflow="payment-exception-resolve"][data-id="'+exception.id+'"]');
     await exceptionForm.waitFor();
     const card = page.locator('[data-exception="' + exception.id + '"]');
@@ -423,7 +428,7 @@ async function verify() {
     await submitResolution('dismissed', '尚未找到这笔交易的入账记录', 409);
     await submitResolution('credited', '另有在途交易，先查询该主体原单', 409);
     await card.getByRole('button', {name:'查看该主体订单'}).click();
-    await page.locator('[data-action="nf-order-detail"][data-id="'+sibling.id+'"]').click();
+    await openRecord('nf-order-detail', sibling.id);
     const paymentCheck=page.locator('dialog[open] [data-newflow="order-check-payment"]');
     await paymentCheck.getByRole('button',{name:'查询原支付尝试'}).click();
     await page.locator('#modalBody').getByText('渠道未支付',{exact:true}).waitFor();

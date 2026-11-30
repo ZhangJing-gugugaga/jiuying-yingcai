@@ -3,3 +3,16 @@
 .service-cover{display:block;width:100%}
 .service-actions{position:fixed;z-index:5;bottom:0;left:0;right:0;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14rpx;padding:14rpx 24rpx calc(14rpx + env(safe-area-inset-bottom,0px));background:var(--surface,#fff);border-top:1rpx solid var(--border,#dfe7f2)}
 .service-actions button{width:100%;margin:0;min-height:88rpx}
+
+.service-hero {
+  padding: 24rpx;
+  border: 1rpx solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+.service-heading { display: flex; align-items: center; gap: var(--space-md); }
+.service-heading .icon-box { flex: none; color: var(--brand); }
+.service-heading .title { min-width: 0; margin: 0; }
+.service-hero .subtitle { margin: var(--space-md) 0 0; }
+.service-actions button { padding-inline: 12rpx; }
+@media (max-width: 359px) { .service-actions { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); } }

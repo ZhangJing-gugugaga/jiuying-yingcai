@@ -7,15 +7,13 @@
 <view class="page tab-page home-page {{publicView ? 'home-public' : 'home-member'}} {{!publicView && activeRows.length===4 ? 'workbench-compact' : ''}}">
   <block wx:if="{{!publicView && session.role==='partner'}}">
     <view class="workbench-hero">
-      <image class="home-public-art" src="/assets/home-skyline.webp" mode="aspectFill" aria-hidden="true"/>
       <view class="workbench-hero-copy">
         <view class="home-public-brand">
           <image wx:if="{{brandMark.coverPath}}" class="home-brand-logo" src="{{brandMark.coverPath}}" mode="aspectFit" data-cover-path="{{brandMark.coverPath}}" binderror="brandMarkFailed" aria-hidden="true"/>
           <image wx:else class="home-brand-logo" src="/assets/brand-logo.png" mode="aspectFit" aria-hidden="true"/><text>九盈英才</text>
         </view>
-        <view class="workbench-tagline">集团专业服务 · 赋能加盟网点 · 共创发展</view>
-        <view class="workbench-greeting">{{managerName ? '您好，'+managerName : '加盟商工作台'}}</view>
-        <view class="home-caption">加盟商负责人</view>
+        <view class="workbench-greeting">经营工作台</view>
+        <view class="home-caption">{{managerName || '加盟商负责人'}}</view>
       </view>
       <button class="workbench-notices" data-page="tasks" data-query="section=notices" bindtap="nav" aria-label="{{unreadNoticeCount ? '通知，'+unreadNoticeCount+' 条未读消息' : '通知'}}">
         <t-badge count="{{unreadNoticeCount}}" max-count="{{99}}" size="small" aria-hidden="true"><t-icon name="notification" size="41rpx"/></t-badge>
@@ -64,6 +62,44 @@
     <button wx:if="{{firstOutlet.actionText && !error}}" class="workbench-scope-action outline small" bindtap="openFirstOutlet">{{firstOutlet.actionText}}</button>
     <button wx:if="{{firstOutlet.status==='error'}}" class="workbench-scope-action outline small" bindtap="refresh">重试读取首店申请</button>
 
+    <view wx:if="{{state.agency && state.agency.isPrimary}}" class="home-public-section workbench-agency">
+      <view class="home-section-head">
+        <view class="home-section-title">下级报送</view>
+        <button class="home-text-action" data-page="agency-progress" bindtap="nav">查看进度 <text aria-hidden="true">›</text></button>
+      </view>
+      <view class="workbench-meta">按账期查看直属二级代理的网点报送进度，并发送站内催报。</view>
+    </view>
+
+    <view wx:if="{{(loading && hasLoaded) || (taskLoading && activeRows.length) || (recentLoading && recentRows.length)}}"
+      class="tab-refresh-status" role="status">正在更新工作台…</view>
+    <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">重试</button></view>
+    <view wx:if="{{taskOpenError}}" class="error" aria-live="polite">{{taskOpenError}}</view>
+    <view class="home-public-section workbench-section">
+      <view class="home-section-head">
+        <view class="home-section-title">当前待办{{openTotal===null ? '' : '（'+openTotal+'）'}}</view>
+        <button class="home-text-action" data-status="open" bindtap="openWorkbenchList">查看全部待办 <text aria-hidden="true">›</text></button>
+      </view>
+      <view wx:if="{{taskError}}" class="workbench-meta">暂时无法读取待办。<button class="home-text-action" bindtap="loadWorkbenchTasks">重试</button></view>
+      <view wx:elif="{{taskLoading && !error && !activeRows.length}}" class="workbench-meta" aria-live="polite">正在加载待办…</view>
+      <view wx:for="{{activeRows}}" wx:key="id" class="workbench-task workbench-pending">
+        <t-icon class="workbench-task-icon {{item.tone}}" name="{{item.icon}}" size="40rpx" aria-hidden="true"/>
+        <view class="workbench-task-title">{{item.title}}</view>
+        <text class="workbench-badge workbench-task-state {{item.tone}}">{{item.status}}</text>
+        <view wx:if="{{item.scope}}" class="workbench-meta workbench-row-meta">
+          <text wx:if="{{item.outletName}}" class="workbench-row-outlet {{item.outletLabel ? 'workbench-row-outlet-qualified' : ''}}">{{item.outletName}}</text>
+          <text wx:if="{{item.scopeDetail}}" class="workbench-row-detail">{{item.scopeDetail}}</text>
+        </view>
+        <view wx:if="{{item.reason}}" class="workbench-reason">{{item.reason}}</view>
+        <button wx:if="{{item.canOpen}}" class="workbench-task-action" data-id="{{item.id}}" bindtap="openWorkbenchTask" hover-class="tap-feedback" aria-disabled="{{loading || taskLoading}}" disabled="{{openingTask}}"
+          aria-label="{{item.actionText+'，'+item.title+(item.scope ? '，'+item.scope : '')}}">
+          <view class="workbench-action-pill">
+            <text class="workbench-action-label">{{item.actionText}}</text>
+            <text aria-hidden="true">›</text>
+          </view>
+        </button>
+      </view>
+    </view>
+    <view class="home-section-head workbench-tools-heading"><view class="home-section-title">常用业务</view></view>
     <view class="home-tools {{trainingRecord ? '' : 'home-tools-five'}}">
       <button class="home-tool" data-page="reports" bindtap="openScopedTool" hover-class="tap-feedback">
         <t-icon class="home-tool-icon ice" name="task" size="35rpx" aria-hidden="true"/>
@@ -103,44 +139,6 @@
       </block>
     </view>
 
-    <view wx:if="{{state.agency && state.agency.isPrimary}}" class="home-public-section workbench-agency">
-      <view class="home-section-head">
-        <view class="home-section-title">下级报送</view>
-        <button class="home-text-action" data-page="agency-progress" bindtap="nav">查看进度 <text aria-hidden="true">›</text></button>
-      </view>
-      <view class="workbench-meta">按账期查看直属二级代理的网点报送进度，并发送站内催报。</view>
-    </view>
-
-    <view wx:if="{{(loading && hasLoaded) || (taskLoading && activeRows.length) || (recentLoading && recentRows.length)}}"
-      class="tab-refresh-status" role="status">正在更新工作台…</view>
-    <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">重试</button></view>
-    <view wx:if="{{taskOpenError}}" class="error" aria-live="polite">{{taskOpenError}}</view>
-    <view class="home-public-section workbench-section">
-      <view class="home-section-head">
-        <view class="home-section-title">当前待办{{openTotal===null ? '' : '（'+openTotal+'）'}}</view>
-        <button class="home-text-action" data-status="open" bindtap="openWorkbenchList">查看全部待办 <text aria-hidden="true">›</text></button>
-      </view>
-      <view wx:if="{{taskError}}" class="workbench-meta">暂时无法读取待办。<button class="home-text-action" bindtap="loadWorkbenchTasks">重试</button></view>
-      <view wx:elif="{{taskLoading && !error && !activeRows.length}}" class="workbench-meta" aria-live="polite">正在加载待办…</view>
-      <view wx:elif="{{!error && !activeRows.length}}" class="workbench-meta">当前暂无待办。</view>
-      <view wx:for="{{activeRows}}" wx:key="id" class="workbench-task workbench-pending">
-        <t-icon class="workbench-task-icon {{item.tone}}" name="{{item.icon}}" size="40rpx" aria-hidden="true"/>
-        <view class="workbench-task-title">{{item.title}}</view>
-        <text class="workbench-badge workbench-task-state {{item.tone}}">{{item.status}}</text>
-        <view wx:if="{{item.scope}}" class="workbench-meta workbench-row-meta">
-          <text wx:if="{{item.outletName}}" class="workbench-row-outlet {{item.outletLabel ? 'workbench-row-outlet-qualified' : ''}}">{{item.outletName}}</text>
-          <text wx:if="{{item.scopeDetail}}" class="workbench-row-detail">{{item.scopeDetail}}</text>
-        </view>
-        <view wx:if="{{item.reason}}" class="workbench-reason">{{item.reason}}</view>
-        <button wx:if="{{item.canOpen}}" class="workbench-task-action" data-id="{{item.id}}" bindtap="openWorkbenchTask" hover-class="tap-feedback" aria-disabled="{{loading || taskLoading}}" disabled="{{openingTask}}"
-          aria-label="{{item.actionText+'，'+item.title+(item.scope ? '，'+item.scope : '')}}">
-          <view class="workbench-action-pill">
-            <text class="workbench-action-label">{{item.actionText}}</text>
-            <text aria-hidden="true">›</text>
-          </view>
-        </button>
-      </view>
-    </view>
     <view class="home-public-section workbench-section">
       <view class="home-section-head">
         <view class="home-section-title">最近业务记录</view>
@@ -182,7 +180,7 @@
         <view class="home-section-title">集团与服务</view>
         <button class="home-text-action" data-page="discover" data-query="section=brand" bindtap="nav">全部介绍 <text aria-hidden="true">›</text></button>
       </view>
-      <view wx:if="{{publishedServices.length}}" class="student-services-grid {{publishedServices.length===6 ? 'student-services-six' : publishedServices.length===5 ? 'student-services-five' : ''}}">
+      <view wx:if="{{publishedServices.length}}" class="student-services-grid">
         <button wx:for="{{publishedServices}}" wx:key="id" class="home-service {{item.tileTone}}" data-id="{{item.id}}" bindtap="openService" hover-class="tap-feedback" aria-label="{{item.title + (item.summary ? '，' + item.summary : '')}}">
           <t-icon name="{{item.tileIcon}}" size="46rpx" aria-hidden="true"/>
           <text class="home-service-title">{{item.title}}</text>
@@ -202,15 +200,22 @@
   </block>
   <block wx:elif="{{publicView}}">
     <view class="home-public-hero">
-      <image class="home-public-art" src="/assets/home-skyline.webp" mode="aspectFill" aria-hidden="true"/>
       <view class="home-public-hero-copy">
-        <view class="home-public-brand">
-          <image wx:if="{{brandMark.coverPath}}" class="home-brand-logo" src="{{brandMark.coverPath}}" mode="aspectFit" data-cover-path="{{brandMark.coverPath}}" binderror="brandMarkFailed" aria-hidden="true"/>
-          <image wx:else class="home-brand-logo" src="/assets/brand-logo.png" mode="aspectFit" aria-hidden="true"/><text>九盈英才</text>
+        <view class="home-masthead">
+          <view class="home-public-brand">
+            <image wx:if="{{brandMark.coverPath}}" class="home-brand-logo" src="{{brandMark.coverPath}}" mode="aspectFit" data-cover-path="{{brandMark.coverPath}}" binderror="brandMarkFailed" aria-hidden="true"/>
+            <image wx:else class="home-brand-logo" src="/assets/brand-logo.png" mode="aspectFit" aria-hidden="true"/><text>九盈英才</text>
+          </view>
+          <button wx:if="{{!session || session.role==='public'}}" class="outline small home-account" data-page="login" bindtap="nav" hover-class="tap-feedback">账号登录</button>
         </view>
-        <view class="home-public-title"><text>专业服务</text><text>共创发展</text></view>
-        <view class="home-public-caption">教育赋能 · 运营支持 · 品牌共建</view>
+        <view class="home-public-title"><text>民航人才培养</text><text>与产业服务</text></view>
+        <view class="home-public-caption">民航岗位实训、无人机维修维护与低空产业服务</view>
+        <view class="home-hero-actions">
+          <button class="primary" data-page="outlets" data-query="scope=public&amp;mode=list" bindtap="nav"><t-icon name="location" size="30rpx" aria-hidden="true"/>查找服务网点</button>
+          <button class="outline" data-page="discover" data-query="section=brand" bindtap="nav">了解集团</button>
+        </view>
       </view>
+      <image class="home-training-photo" src="/assets/home-training.webp" mode="aspectFill" aria-label="民航实训场景示意"/>
     </view>
 
     <view wx:if="{{error}}" class="error">{{error}}<button class="link" bindtap="refresh">重试</button></view>
@@ -220,13 +225,12 @@
         <view class="home-section-title">六项业务</view>
         <button class="home-text-action" data-page="discover" data-query="section=services" bindtap="nav">了解更多业务 <text aria-hidden="true">›</text></button>
       </view>
-      <view wx:if="{{publishedServices.length}}" class="home-services {{publishedServices.length===6 ? 'home-services-six' : publishedServices.length===5 ? 'home-services-five' : ''}}">
+      <view wx:if="{{publishedServices.length}}" class="home-services">
         <button wx:for="{{publishedServices}}" wx:key="id" class="home-service {{item.tileTone}}" data-id="{{item.id}}" bindtap="openService" hover-class="tap-feedback"
           aria-label="{{item.title + (item.summary ? '，' + item.summary : '')}}">
-          <image wx:if="{{item.coverPath}}" class="home-service-image" src="{{item.coverPath}}" mode="aspectFill" lazy-load data-id="{{item.id}}" data-cover-path="{{item.coverPath}}" binderror="publicCoverFailed" aria-hidden="true"/>
-          <t-icon wx:else name="{{item.tileIcon}}" size="46rpx" aria-hidden="true"/>
+          <view class="home-service-symbol"><t-icon name="{{item.tileIcon}}" size="34rpx" aria-hidden="true"/></view>
           <text class="home-service-title">{{item.title}}</text>
-          <text wx:if="{{item.summary}}" class="home-service-summary">{{item.summary}}</text>
+          <t-icon class="home-service-arrow" name="chevron-right" size="22rpx" aria-hidden="true"/>
         </button>
       </view>
       <view wx:elif="{{loading}}" class="loading home-content-status">正在加载业务介绍…</view>
@@ -234,7 +238,6 @@
     </view>
 
     <view class="home-public-section home-network">
-      <image class="home-network-art" src="/assets/home-coverage.webp" mode="aspectFill" aria-hidden="true"/>
       <view class="home-section-head">
         <view class="home-section-title">服务网点</view>
         <button class="home-text-action" data-page="outlets" data-query="scope=public&mode=map" bindtap="nav">全域地图 <text aria-hidden="true">›</text></button>
@@ -289,7 +292,6 @@
       <t-icon name="home" size="42rpx" aria-hidden="true"/><view class="home-signin-copy">返回工作台</view><t-icon name="chevron-right" size="36rpx" aria-hidden="true"/>
     </button>
     <template wx:if="{{headquartersPhone || officialWechat || headquartersAddress}}" is="homeContactLinks" data="{{secondary: true}}"/>
-    <view class="home-public-wave" aria-hidden="true"/>
   </block>
   <!-- DEV_ONLY_START -->
   <view wx:if="{{roleTrial && roleTrialMode !== 'authenticated'}}" class="card home-trial">

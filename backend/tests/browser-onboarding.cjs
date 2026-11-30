@@ -61,20 +61,43 @@ async function run() {
       assert.ok(response.ok, JSON.stringify(body));
       return body.data;
     }
-    async function apply(name, mobile, color) {
+    async function seedLegacyApplication(name, mobile, color) {
       const visitor = await send('/auth/visitor', null, {});
       const config = await send('/onboarding/config', visitor.token);
       const proof = await sharp({ create: { width: 96, height: 64, channels: 3, background: color } }).png().toBuffer();
       const file = await send('/files', visitor.token, {name: 'isolated-proof.png', type: 'image/png', purpose: 'onboarding-proof', base64: proof.toString('base64')});
-      const result = await send('/onboarding/applications', visitor.token, {
-        name, mobile, organization: '隔离验收加盟主体', note: '隔离验收申请说明', fileId: file.id, qrFileId: config.qrFileId,
+      const organization = '隔离验收加盟主体';
+      const note = '隔离验收申请说明';
+      const blocked = await fetch(base + '/api/onboarding/applications', {
+        method: 'POST',
+        headers: {Authorization: 'Bearer ' + visitor.token, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID()},
+        body: JSON.stringify({name, mobile, organization, note, fileId: file.id, qrFileId: config.qrFileId}),
       });
-      return {...result, token: visitor.token};
+      assert.equal(blocked.status, 409);
+      assert.equal((await blocked.json()).error.code, 'PORTAL_CLOSED');
+
+      const db = app.store.db;
+      const id = 'join-' + randomUUID();
+      const applicant = db.prepare('SELECT subject FROM files WHERE id=?').get(file.id);
+      app.store.transaction(() => {
+        db.prepare(`INSERT INTO onboarding_applications
+          (id,applicant_subject,name,mobile,organization,status,qr_file_id,payee,file_id,applicant_note,submitted_at)
+          VALUES(?,?,?,?,?,'pending',?,?,?,?,?)`).run(
+          id, applicant.subject, name, mobile, organization, config.qrFileId, config.payee, file.id, note, new Date().toISOString(),
+        );
+        db.prepare('UPDATE onboarding_files SET application_id=? WHERE file_id=?').run(id, file.id);
+      });
+      const listed = await send('/onboarding/applications?id=' + id, visitor.token);
+      return {...listed.items[0], token: visitor.token};
     }
-    const application = await apply('隔离验收申请人甲', '13900001234', '#AACCDD');
-    const second = await apply('隔离验收申请人乙', '13900005678', '#AADDCC');
+    async function selectApplication(id) {
+      await page.locator('.record-choice[data-record-id="' + id + '"]').click();
+      return page.locator('.record-selection:visible');
+    }
+    const application = await seedLegacyApplication('隔离验收申请人甲', '13900001234', '#AACCDD');
+    const second = await seedLegacyApplication('隔离验收申请人乙', '13900005678', '#AADDCC');
     await entry.click();
-    const primary = page.getByRole('row').filter({hasText: application.name});
+    const primary = await selectApplication(application.id);
     await primary.getByRole('button', { name: '审核申请' }).click();
     await page.waitForFunction(() => document.querySelector('#modal img')?.naturalWidth === 96);
     await modal.getByText('隔离验收申请说明', { exact: true }).waitFor();
@@ -106,14 +129,14 @@ async function run() {
     const notified = await send('/collections/messages?status=unread', application.token);
     assert.equal(notified.items.filter(item => item.recordId === application.id && item.title === '加盟申请已通过').length, 1);
 
-    await page.getByRole('row').filter({hasText: second.name}).getByRole('button', {name: '审核申请'}).click();
+    await (await selectApplication(second.id)).getByRole('button', {name: '审核申请'}).click();
     await modal.getByRole('button', {name: '退回补充'}).click();
     await modal.getByRole('alert').getByText('请填写退回原因。').waitFor();
     await modal.getByLabel('给申请人的审核说明（退回时必填）').fill('请补充包含付款时间的截图。');
     await modal.getByRole('button', {name: '退回补充'}).click();
     await modal.waitFor({state: 'hidden'});
     await page.getByLabel('申请状态').selectOption('returned');
-    const returned = page.getByRole('row').filter({hasText: second.name});
+    const returned = await selectApplication(second.id);
     await returned.getByText('已退回', {exact: true}).waitFor();
     await returned.getByRole('button', {name: '查看申请'}).click();
     await modal.getByText('请补充包含付款时间的截图。', {exact:true}).waitFor();

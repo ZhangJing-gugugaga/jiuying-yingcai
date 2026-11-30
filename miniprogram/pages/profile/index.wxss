@@ -20,3 +20,26 @@
 .profile-favorite{border-bottom:1rpx solid var(--border,#dfe7f2);border-radius:0;overflow-wrap:anywhere}
 .profile-favorites-button{font-weight:650}
 .profile-version{font-size:24rpx;margin:4rpx 0 10rpx}
+
+.profile-page .profile-account { padding: 28rpx; background: linear-gradient(145deg, #1d293e, #111827); }
+.profile-page .profile-account .avatar {
+  border: 1rpx solid #ffffff28;
+  border-radius: 22rpx;
+  background: #ffffff18;
+  color: var(--surface);
+}
+.profile-page .profile-account .muted { color: #d2dcea; }
+.profile-page .profile-menu {
+  padding: 0;
+  --td-cell-left-icon-color: var(--muted);
+  --td-cell-vertical-padding: 20rpx;
+}
+.profile-page .profile-retry { flex-wrap: wrap; }
+.profile-page .profile-favorites-button {
+  display: grid;
+  grid-template-columns: 40rpx minmax(0, 1fr) 40rpx;
+  justify-items: center;
+  border-color: transparent;
+  text-align: center;
+}
+.profile-page .profile-favorites-button::after { content: none; }

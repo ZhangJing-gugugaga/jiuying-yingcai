@@ -7,7 +7,7 @@
 .login .card > .primary{width:100%;margin-top:var(--space-md)}
 .login-entry{display:flex;align-items:center;flex-wrap:wrap;gap:4rpx 14rpx;margin-top:12rpx}
 .login-methods{display:grid;gap:var(--space-sm)}
-.login-methods button{width:100%}
+.login-methods button{width:100%;justify-content:center;text-align:center}
 .login-entry button,.login-methods button{margin:0;min-height:88rpx}
 .login-footer{justify-content:center}
 .login-error{margin:14rpx 0}
@@ -104,4 +104,13 @@
 @media (max-width: 360px) {
   .login .sms-code-row{gap:8rpx}
   .login .sms-send{padding:0 10rpx;font-size:max(23rpx,12px)}
+}
+
+.login-heading,
+.activation-hero { background: var(--surface); border: 1rpx solid var(--border); }
+.login .sms-input, .activation-input-shell { background: var(--surface); }
+.login button.activation-submit:not([disabled]) { background: var(--button-primary-fill); }
+@media (max-width: 359px) {
+  .login .sms-code-row { gap: 12rpx; }
+  .login .sms-send { max-width: 44%; white-space: normal; line-height: 1.3; }
 }

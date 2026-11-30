@@ -76,6 +76,7 @@
 .home-page button.workbench-scope-trigger, .home-page button.workbench-scope-choice {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   width: 100%;
   min-height: 44px;
   margin: 0;
@@ -138,7 +139,7 @@ button.home-tool:not([size="mini"]) {
 .home-tools button.home-tool:nth-child(3n), .home-tools button.home-tool:last-child { border-right: 0; }
 .home-tools-five button.home-tool:nth-child(n+4) { grid-column: span 3; }
 .home-tools button.home-tool:nth-child(n+4) { border-bottom: 0; }
-.home-tool-copy { min-width: 0; flex: 1; line-height: 1.32; }
+.home-tool-copy { min-width: 0; flex: 0 1 auto; line-height: 1.32; }
 .home-tool-label, .home-tool-note { display: block; overflow-wrap: anywhere; }
 .home-tool-label { font-size: max(24rpx, 12px); font-weight: 700; }
 .home-tool-note { margin-top: 3rpx; color: var(--muted); font-size: max(20rpx, 10px); }
@@ -509,3 +510,188 @@ button.home-tool:not([size="mini"]) {
 .student-services button.home-service { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 8rpx; width: 100%; min-width: 0; min-height: max(120rpx, 44px); margin: 0; padding: 12rpx 4rpx; border-radius: 16rpx; }
 .student-services .home-service-title { font-size: max(24rpx, 12px); line-height: 1.35; text-align: center; }
 .student-services .home-service-summary { font-size: max(21rpx, 10px); color: var(--muted); text-align: center; }
+
+/* The public hero leads with copy and actions, then shows the supplied photo. */
+.home-page.home-public { padding-inline: 0; padding-top: 0; }
+.home-public .home-public-hero {
+  display: block;
+  min-height: 0;
+  overflow: visible;
+  margin: 0;
+  padding: 24rpx 32rpx 30rpx;
+  border: 0;
+  border-bottom: 1rpx solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+.home-public .home-public-hero-copy { max-width: none; }
+.home-public .home-public-hero-copy::after { content: none; }
+.home-masthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12rpx; }
+.home-public .home-public-brand { font-size: 26rpx; color: var(--text); }
+.home-masthead button.home-account {
+  flex: none;
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 8rpx 22rpx;
+  border-radius: 999rpx;
+}
+.home-public .home-public-title {
+  display: grid;
+  gap: 0;
+  margin: 20rpx 0 0;
+  font-size: max(54rpx, 24px);
+  font-weight: 750;
+  line-height: 1.13;
+  letter-spacing: -1rpx;
+}
+.home-public .home-public-title text { white-space: normal; }
+.home-public .home-public-caption { margin: 18rpx 0 24rpx; max-width: 500rpx; font-size: max(26rpx, 13px); }
+.home-hero-actions { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 14rpx; }
+.home-hero-actions button {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8rpx;
+  padding-inline: 12rpx;
+  margin: 0;
+}
+.home-training-photo {
+  display: block;
+  width: 100%;
+  height: 304rpx;
+  max-height: 340px;
+  margin-top: 28rpx;
+  border-radius: 28rpx;
+  background: var(--surface-muted);
+  box-shadow: 0 3rpx 12rpx var(--panel-shadow);
+}
+.home-public .home-public-section { margin: 22rpx 32rpx 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.home-page .home-section-title { padding-inline-start: 0; border-left: 0; }
+.home-section-head { gap: 0 14rpx; }
+.home-page button.home-text-action { color: var(--brand); }
+.home-page button.home-text-action, .home-page button.workbench-task-action,
+.home-page button.workbench-scope-trigger, .home-page button.workbench-scope-choice {
+  border-color: transparent;
+}
+.home-public .home-services,
+.student-services .student-services-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rpx;
+  overflow: hidden;
+  border: 1rpx solid var(--border);
+  border-radius: 28rpx;
+  background: var(--border);
+}
+.home-public button.home-service {
+  display: grid;
+  grid-template-columns: 62rpx minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12rpx;
+  width: 100%;
+  min-height: max(112rpx, 51px);
+  padding: 14rpx 16rpx;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+  text-align: left;
+}
+.home-services > button.home-service:last-child:nth-child(odd),
+.student-services-grid > button.home-service:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.home-service-symbol {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 62rpx;
+  height: 62rpx;
+  border-radius: 17rpx;
+  background: var(--tile-bg, var(--brand-soft));
+  color: var(--tile-icon, var(--brand));
+}
+.home-public .home-service-title { font-size: max(25rpx, 12px); font-weight: 500; text-align: left; }
+.home-service-arrow { color: var(--muted); opacity: .6; }
+.home-public .home-network-caption { margin-left: 0; }
+.home-public .home-network-actions,
+.home-public .home-contact-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: none; }
+.home-public .home-contact-channels { flex-wrap: wrap; }
+.home-public .home-contact-channels button.home-contact { flex: 1 1 215rpx; justify-content: start; }
+.home-public button.home-contact, .home-public button.home-region {
+  min-height: 44px;
+  height: auto;
+  padding: 14rpx;
+  border-radius: var(--radius-control);
+  gap: 8rpx;
+  background: var(--surface);
+}
+.home-public button.home-region-primary { color: var(--brand); border-color: var(--border); }
+.home-public button.home-signin {
+  width: calc(100% - 64rpx);
+  margin: 24rpx auto 0;
+  border: 1rpx solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+}
+.home-public .home-signin-copy text { color: var(--muted); }
+.home-public .home-contact-secondary { margin-inline: 32rpx; }
+.home-page .workbench-hero {
+  min-height: 0;
+  align-items: center;
+  gap: 16rpx;
+  margin: 0 0 24rpx;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.home-member .workbench-hero-copy { max-width: calc(100% - 90rpx); }
+.home-member .workbench-hero-copy .home-public-brand { display: none; }
+.home-member .workbench-greeting { margin: 0; font-size: max(44rpx, 21px); }
+.home-page button.workbench-notices { flex-shrink: 0; background: var(--surface); }
+.home-page .workbench-scope { margin-top: 0; padding: 12rpx 16rpx; background: var(--surface); box-shadow: none; }
+.home-page .workbench-scope-icon { background: var(--surface-muted); }
+.home-page .workbench-section { padding: 0 20rpx 8rpx; box-shadow: none; background: var(--surface); }
+.home-page .workbench-tools-heading { margin-top: 20rpx; }
+.home-page .home-tools {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12rpx;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.home-page .home-tools button.home-tool {
+  grid-column: auto;
+  min-height: max(110rpx, 50px);
+  border: 1rpx solid var(--border);
+  border-radius: 24rpx;
+  background: var(--surface);
+}
+.home-page .home-tool-icon,
+.home-page .workbench-task-icon { background: var(--surface-muted); color: var(--muted); }
+.home-page .workbench-task { column-gap: 12rpx; }
+.home-page .workbench-row-meta { flex-wrap: wrap; }
+.home-page .workbench-row-outlet { white-space: normal; overflow-wrap: anywhere; }
+.home-page .workbench-row-detail { white-space: normal; }
+@media (max-width: 359px) {
+  .home-public .home-public-hero { padding-inline: 24rpx; }
+  .home-public .home-public-section { margin-inline: 24rpx; }
+  .home-public button.home-service { grid-template-columns: 52rpx minmax(0, 1fr); gap: 10rpx; padding-inline: 12rpx; }
+  .home-service-symbol { width: 52rpx; height: 52rpx; }
+  .home-service-arrow { display: none; }
+}
+
+.home-training-photo { animation: training-enter 260ms cubic-bezier(.16, 1, .3, 1); }
+@keyframes training-enter {
+  from { opacity: .72; transform: translateY(5rpx); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-training-photo { animation: none; }
+}

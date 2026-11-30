@@ -1,8 +1,36 @@
 /* 学员报名：网点/课程选择与材料上传。 */
-.enroll-course{display:grid;gap:var(--space-2xs);width:100%;min-height:44px;margin:var(--space-xs) 0 0;text-align:left;white-space:normal}
-.enroll-course.active{border-color:var(--brand);background:var(--brand-soft)}
+.enroll-page button.enroll-course {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-2xs);
+  width: 100%;
+  min-height: 44px;
+  margin: var(--space-xs) 0 0;
+  text-align: left;
+  white-space: normal;
+}
+.enroll-page button.enroll-course.active { border-color: var(--brand); background: var(--brand-soft); }
 .enroll-course .muted{font-size:var(--font-caption)}
 .enroll-course-summary{margin-top:var(--space-md)}
 .enroll-material{margin-top:var(--space-2xs)}
-.enroll-submit{width:100%;min-height:44px;margin-top:var(--space-lg)}
+.enroll-page button.enroll-submit { width: 100%; min-height: 44px; margin: var(--space-lg) 0 0; }
 .field-error{margin-top:var(--space-xs);color:var(--error-text);font-size:max(25rpx,13px);line-height:1.4;overflow-wrap:anywhere}
+
+.enroll-progress {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6rpx;
+  padding: 14rpx 8rpx;
+  border: 1rpx solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+  font-size: max(23rpx, 11px);
+}
+.enroll-progress .selected { color: var(--brand); font-weight: 650; }
+.enroll-material-group .actions { margin: 10rpx 0; }
+@media (max-width: 359px) {
+  .enroll-material-group .actions > button { flex-basis: 45%; padding-inline: 6rpx; }
+}

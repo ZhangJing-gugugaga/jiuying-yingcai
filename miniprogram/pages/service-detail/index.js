@@ -16,7 +16,7 @@ const page=define({
    throw error;
   }
   if(serial!==this._serial)return;
-  if(service.status!=='published'||!/^service-[1-5]$/.test(service.key||''))throw new Error('该业务资料不存在或尚未发布。');
+  if(service.status!=='published'||!/^service-[1-6]$/.test(service.key||''))throw new Error('该业务资料不存在或尚未发布。');
   this.setData({service});
   this.updatePublicShareMenu();
   if(!service.imageId)return;

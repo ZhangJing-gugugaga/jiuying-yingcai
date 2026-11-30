@@ -23,7 +23,7 @@ const enrollmentStatuses = {pending: '待审核', returned: '已退回', approve
 const enrollmentTones = {pending: 'warn', returned: 'bad', approved: 'good', cancel_requested: 'warn', cancelled: '', withdrawn: '', voided: 'bad'};
 const programStatuses = {draft: '草稿', published: '已发布', archived: '已归档'};
 
-export function newFlowDesk({api, button, field, select, area, submit, notice, panel, pair, empty, esc, modal, heading, toast, session, dialog, refresh}) {
+export function newFlowDesk({api, button, field, select, area, submit, notice, panel, pair, empty, esc, modal, heading, toast, session, dialog, refresh, recordWorkspace}) {
   const chipText = (status, names, tones) => '<span class="pill ' + (tones?.[status] || '') + '">' + esc(names[status] || status) + '</span>';
   let state = {};
   let currentOrderId = null;
@@ -201,16 +201,21 @@ export function newFlowDesk({api, button, field, select, area, submit, notice, p
       ${select('nfOwner', '加盟主体', [['', '全部主体'], ...(s.organizations || []).map(o => [o.id, o.name || o.id])], f.owner || '', 'data-nf-filter="owner" data-nf-page="orders"')}
       ${field('nfQ', '搜索订单或主体', f.q || '', 'search', 'data-nf-filter="q" data-nf-page="orders" placeholder="订单编号或主体名称"')}</div>`;
     const exceptionPanel = exceptionPanelMarkup(s.exceptions || [], f.exceptionStatus);
-    const table = rows.length ? `<section class="panel"><div class="panel-head"><h3>加盟费订单</h3><small>金额为原单整数分，退款单独留痕</small></div><div class="table-wrap"><table><thead><tr><th>订单 / 主体</th><th>金额</th><th>状态</th><th>锁价截止</th><th>款项申请</th><th>操作</th></tr></thead><tbody>${rows.map(orderRow).join('')}</tbody></table></div></section>` : empty('当前筛选暂无加盟订单。');
+    const table = recordWorkspace({
+      key: 'orders', rows, escape: esc, detail: orderSummary,
+      describe: o => ({title: o.organization || o.ownerId, subtitle: o.id, status: chipText(o.status, orderStatuses, orderTones)})
+    }) || empty('当前筛选暂无加盟订单。');
     return heading('加盟订单', '原单金额与状态、到账确认、款项核对与退款办理；双端处理同一条原单。') + `<div data-nf-page="orders"></div>` + exceptionPanel + filters + table;
   }
-  function orderRow(o) {
-    return `<tr><td><strong>${esc(o.id)}</strong><small>${esc(o.organization || o.ownerId)} · ${esc(formatTime(o.createdAt))}</small></td>
-      <td>${esc(centsText(o.amountCents))}${o.refundAmountCents ? `<small>已退 ${esc(centsText(o.refundAmountCents))}</small>` : ''}</td>
-      <td>${chipText(o.status, orderStatuses, orderTones)}${(o.reconciliationRequired || o.ownerReconciliationRequired) ? '<small class="pill bad">待核对</small>' : ''}</td>
-      <td>${o.lockedUntil ? esc(formatTime(o.lockedUntil)) : '—'}</td>
-      <td>${(o.fundRequests || []).length || '—'}</td>
-      <td><button type="button" class="table-action" data-action="nf-order-detail" data-id="${esc(o.id)}">查看原单 ↗</button></td></tr>`;
+  function orderSummary(o) {
+    const facts = pair('订单编号', o.id) + pair('订单金额', centsText(o.amountCents)) +
+      (o.refundAmountCents ? pair('已退款', centsText(o.refundAmountCents)) : '') +
+      pair('提交时间', formatTime(o.createdAt)) + pair('锁价截止', formatTime(o.lockedUntil)) +
+      pair('款项申请', (o.fundRequests || []).length || '—');
+    return panel(esc(o.organization || o.ownerId),
+      chipText(o.status, orderStatuses, orderTones) + facts +
+      ((o.reconciliationRequired || o.ownerReconciliationRequired) ? notice('渠道交易待核对。') : '') +
+      '<div class="form-actions">' + button('查看原单 ↗', 'nf-order-detail', {id: o.id}, 'primary') + '</div>');
   }
   function orderDetailMarkup(o, checkedTrade) {
     const facts = [pair('订单编号', o.id), pair('加盟主体', o.organization || o.ownerId), pair('订单金额（整数分 ' + (o.amountCents ?? '—') + '）', centsText(o.amountCents)),
@@ -358,14 +363,17 @@ export function newFlowDesk({api, button, field, select, area, submit, notice, p
     const rows = s.items || [];
     const filters = `<div class="filters">${select('nfStatus', '申请状态', [['', '全部状态'], ...Object.entries(enrollmentStatuses)], f.status || '', 'data-nf-filter="status" data-nf-page="enrollments"')}
       ${select('nfOutlet', '网点', [['', '全部网点'], ...(s.outlets || []).map(o => [o.id, o.name])], f.outlet || '', 'data-nf-filter="outlet" data-nf-page="enrollments"')}</div>`;
-    const table = rows.length ? `<section class="panel"><div class="panel-head"><h3>学员报名申请</h3><small>撤权主体的待审报名由总部在此办理</small></div><div class="table-wrap"><table><thead><tr><th>申请 / 学员</th><th>网点</th><th>项目 · 课程</th><th>版本</th><th>状态</th><th>提交时间</th><th>操作</th></tr></thead><tbody>${rows.map(enrollmentRow).join('')}</tbody></table></div></section>` : empty('当前筛选暂无学员申请。');
+    const table = recordWorkspace({
+      key: 'enrollments', rows, escape: esc, detail: enrollmentSummary,
+      describe: e => ({title: e.name || e.id, subtitle: e.outletName, status: chipText(e.status, enrollmentStatuses, enrollmentTones)})
+    }) || empty('当前筛选暂无学员申请。');
     return heading('学员申请', s.scope === 'assignee' ? '办理总部指派给本人的报名申请。' : '审核学员报名、退回补件并登记改派备注；审批记录保留在原单。') + `<div data-nf-page="enrollments"></div>` + filters + table;
   }
-  function enrollmentRow(e) {
-    return `<tr><td><strong>${esc(e.id)}</strong><small>${esc(e.name)}</small></td><td>${esc(e.outletName)}</td>
-      <td>${esc(e.programName)}<small>${esc(e.courseName)}</small></td><td>V${esc(e.version)}</td>
-      <td>${chipText(e.status, enrollmentStatuses, enrollmentTones)}</td><td>${esc(formatTime(e.createdAt))}</td>
-      <td><button type="button" class="table-action" data-action="nf-enrollment-detail" data-id="${esc(e.id)}">查看申请 ↗</button></td></tr>`;
+  function enrollmentSummary(e) {
+    const facts = pair('申请编号', e.id) + pair('报名网点', e.outletName) + pair('项目', e.programName) +
+      pair('课程', e.courseName) + pair('版本', 'V' + e.version) + pair('提交时间', formatTime(e.createdAt));
+    return panel(esc(e.name || e.id), chipText(e.status, enrollmentStatuses, enrollmentTones) + facts +
+      '<div class="form-actions">' + button('查看申请 ↗', 'nf-enrollment-detail', {id: e.id}, 'primary') + '</div>');
   }
   function enrollmentDetailMarkup(e) {
     const facts = [pair('申请编号', e.id), pair('学员', e.name), pair('联系邮箱', e.email || '—'), pair('网点', e.outletName),

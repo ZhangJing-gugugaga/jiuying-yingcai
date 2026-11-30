@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"业务详情"}
+{
+  "navigationBarTitleText": "业务详情",
+  "usingComponents": {
+    "t-icon": "/vendor/tdesign/icon/icon"
+  }
+}

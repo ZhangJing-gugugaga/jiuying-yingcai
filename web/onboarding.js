@@ -5,7 +5,7 @@ const dateTime = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'medium', timeStyl
 const formatDate = value => value && !Number.isNaN(Date.parse(value)) ? dateTime.format(new Date(value)) : '—';
 const errorText = error => error.message + (error.requestId ? ' · 请求编号 ' + error.requestId : '');
 
-export function onboardingDesk({api, session, active, heading, panel, pair, chip, empty, notice, select, field, area, button, submit, esc, modal, dialog, refresh, toast, trialRecord}) {
+export function onboardingDesk({api, session, active, heading, panel, pair, chip, empty, notice, select, field, area, button, submit, esc, modal, dialog, refresh, toast, trialRecord, recordWorkspace}) {
   let config, page, configError, pageError, pending, retry, previewUrl;
   let status = 'pending', offset = 0;
   const allowed = user => (user?.role || user?.actor) === 'manager';
@@ -54,9 +54,14 @@ export function onboardingDesk({api, session, active, heading, panel, pair, chip
       </div>` : ''}</div>`;
     if (pageError) return filters + notice(errorText(pageError)) + button('重新加载', 'refresh');
     if (!page?.items.length) return filters + empty('暂无符合当前状态的加盟申请。');
-    return filters + `<div class="table-wrap"><table><thead><tr><th>申请人</th><th>申请单位</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead><tbody>${page.items.map(item => `<tr>
-      <td>${esc(item.name)}</td><td>${esc(item.organization || '—')}</td><td>${esc(formatDate(item.submittedAt))}</td><td>${chip(item.status)}</td>
-      <td>${button(item.status === 'pending' ? '审核申请' : '查看申请', 'onboarding-review', {id: item.id})}</td></tr>`).join('')}</tbody></table></div>`;
+    return filters + recordWorkspace({
+      key: 'onboarding', rows: page.items, escape: esc,
+      describe: item => ({title: item.name, subtitle: item.organization, status: chip(item.status)}),
+      detail: item => panel(esc(item.name), chip(item.status) +
+        pair('申请单位', item.organization || '—') + pair('提交时间', formatDate(item.submittedAt)) +
+        '<div class="form-actions">' +
+        button(item.status === 'pending' ? '审核申请' : '查看申请', 'onboarding-review', {id: item.id}, 'primary') + '</div>')
+    });
   }
 
   function render() {

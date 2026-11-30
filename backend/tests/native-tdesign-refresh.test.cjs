@@ -27,7 +27,7 @@ test('the 26 registered pages resolve packaged TDesign components and their depe
 
 test('visitor and workbench surfaces use native TDesign while preserving the existing navigation contracts', () => {
   const home = read('pages/home/index.wxml');
-  assert.match(home, /class="home-public-hero"[\s\S]*?src="\/assets\/home-skyline.webp"/);
+  assert.match(home, /class="home-public-hero"[\s\S]*?class="home-hero-actions"[\s\S]*?src="\/assets\/home-training.webp"/);
   assert.match(home, /data-query="scope=public&mode=map" bindtap="nav"/);
   assert.match(home, /<t-badge count="{{unreadNoticeCount}}"/);
   assert.match(home, /data-page="fees" bindtap="openScopedTool"/);

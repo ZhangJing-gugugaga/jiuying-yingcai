@@ -115,7 +115,8 @@ test('the native tab bar has an opaque background and keeps its height without i
   assert.match(tabs, /min-height:\s*var\(--tab-bar-height\)/);
   assert.equal(/--tab-bar-height:\s*(\d+rpx)/.exec(scopedTokens)?.[1],
     /--tab-bar-height:\s*(\d+rpx)/.exec(read('styles/tokens.wxss'))?.[1]);
-  assert.match(scopedTokens, /--brand:\s*#1555c0/);
+  const app = JSON.parse(read('app.json'));
+  assert.equal(/--brand:\s*(#[a-f\d]{6})/i.exec(scopedTokens)?.[1], app.tabBar.selectedColor);
   assert.match(rule(styles, '.activity-tab-active'), /color:\s*var\(--brand\)/);
 });
 

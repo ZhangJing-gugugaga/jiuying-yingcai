@@ -8,6 +8,7 @@ import {trainingDesk} from './training.js';
 import {approvalExportUi} from './approval-export.js';
 import {onboardingDesk} from './onboarding.js';
 import {newFlowDesk} from './newflow.js';
+import {recordWorkspace, handleRecordWorkspaceClick} from './record-workspace.js';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={home:'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9',store:'M3 9h18l-2-5H5L3 9Zm2 1v10h14V10M9 20v-6h6v6',report:'M6 3h9l4 4v14H6V3Zm9 0v5h4M9 12h7M9 16h7',wallet:'M3 6h16v15H3V6Zm1 0V3h13M15 12h6v5h-6z',pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0ZM12 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6',chat:'M3 4h18v13H8l-5 4V4Zm4 5h10M7 13h6',chart:'M4 20V4M4 20h17M8 16v-5M13 16V7M18 16V3',users:'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-3c0-5 14-5 14 0v3M17 4c5 0 5 8 0 8M19 15c3 0 3 3 3 6',check:'m5 12 4 4L20 5M20 12v8H3V3h12',bell:'M5 16h14l-2-3V8a5 5 0 0 0-10 0v5l-2 3Zm5 4h4',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM5 5l3 1 4-3 4 3 3-1 1 4-1 3 1 4-4 1-4 4-4-4-4-1 1-4-1-3z',arrow:'M4 12h16m-6-6 6 6-6 6',download:'M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4',plus:'M12 4v16M4 12h16',logout:'M10 3H3v18h7M8 12h13m-5-5 5 5-5 5',menu:'M3 5h18M3 12h18M3 19h18',audit:'M5 3h14v18H5zM8 7h8M8 12h8M8 17h5'};
 const I=k=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[k]||paths.report}"/></svg>`;
@@ -138,11 +139,11 @@ const formExports=approvalExportUi({api,button,field,select,submit,form,notice,p
 routes.approvalExports=['审批表单导出','download'];
 const onboarding=onboardingDesk({api,button,field,select,area,submit,notice,panel,pair,chip,empty,esc,modal,refresh,toast,
   heading:(...args)=>heading(...args),session:()=>session,active:()=>ui.page==='onboarding',dialog:()=>$('modal'),
-  trialRecord:()=>config.roleTrial?.onboarding.id});
+  trialRecord:()=>config.roleTrial?.onboarding.id,recordWorkspace});
 routes.onboarding=['加盟申请','users'];
 $('modal').addEventListener('close',onboarding.releasePreview);
 const newflow=newFlowDesk({api,button,field,select,area,submit,notice,panel,pair,empty,esc,modal,heading:(...args)=>heading(...args),toast,
-  session:()=>session,dialog:()=>$('modal'),refresh});
+  session:()=>session,dialog:()=>$('modal'),refresh,recordWorkspace});
 routes.franchise=['加盟费与名册','users'];
 routes.orders=['加盟订单','wallet'];
 routes.enrollments=['学员申请','check'];
@@ -559,9 +560,10 @@ function home(){
   const canViewStores=navList().includes('stores');
   const recent=ui.history.findLast(row=>row.reportingCoverage?.settled>0);
   return heading('经营总览',esc(state.today)+' · 当前授权范围',button('刷新数据','refresh',{},'','chart'))+
-    taskDesk.cards(ui.taskOverview?.overview,ui.taskOverview?.error)+statCards()+
-    `<div class="actions" style="margin:-8px 0 23px"><small>${esc(ui.period)} · ${ui.mode==='settled'?'已结算正式数据':'已审过程数据'}</small>${recent?button('查看最近已结算月份','recent',{period:recent.period}):''}</div>`+
-    trendPanel('经营趋势',esc(ui.period)+' · 近六月')+
+    '<div class="overview-layout">'+statCards()+
+    `<div class="actions overview-period"><small>${esc(ui.period)} · ${ui.mode==='settled'?'已结算正式数据':'已审过程数据'}</small>${recent?button('查看最近已结算月份','recent',{period:recent.period}):''}</div>`+
+    '<div class="overview-sections">'+trendPanel('经营趋势',esc(ui.period)+' · 近六月')+
+    taskDesk.cards(ui.taskOverview?.overview,ui.taskOverview?.error)+'</div></div>'+
     (canViewStores?`<section class="panel"><div class="panel-head"><h3>网点一览</h3>${button('全部网点','nav',{page:'stores'},'','arrow')}</div>${storeTable((state.outlets||[]).slice(0,5))}</section>`:'')
 }
 function outletOptions(){
@@ -618,7 +620,7 @@ function reportCard(r, withHistory = false) {
   ].filter(Boolean).join(' · ');
   const values = r.summaryOnly
     ? notice('历史版本仅展示处理摘要；完整原始数据与内部审批记录由总部保留。', true)
-    : `<section class="report-record-values"><h4>本期数据</h4>${reportValues(r)}${reportRevenueComparison(r.revenueComparison)}</section>`;
+    : `<section class="report-record-values"><h4>${I('report')} 本期数据</h4>${reportValues(r)}${reportRevenueComparison(r.revenueComparison)}</section>`;
   const diff = Object.entries(r.correctionDiff || {});
   const financeReview = r.status === 'finance';
   const review = canReviewReport(r) ? form('review.report',
@@ -675,12 +677,19 @@ function reports(){
         :notice(enrollment==='pending'?'招生适用性待总部确认。可先保存草稿，确认后再正式提交。':'招生指标不适用，不以0代替。',true)}</div>`+
     area('note','经营说明（选填）',draft.note||'','maxlength="600"')+
     `<div class="form-actions">${button('保存草稿','draft')}${context.eligibility.canSubmit?submit('提交总部审核'):''}</div>`)):'';
-  return heading('经营月报','一网点、一自然月、一份当前有效数据。')+
-    `<div class="filters">${partner?shopSelect():''}${field('month','经营月份',ui.month,'month','data-filter="month"')}</div>`+
+  const scopeFilters=`<div class="filters">${partner?shopSelect():''}${field('month','经营月份',ui.month,'month','data-filter="month"')}</div>`;
+  const policy=notice('按总部公布的期限报送，逾期仍可补报。收入含税与退款归属待集团财务确认。',true);
+  const toolbar=partner?scopeFilters:
+    '<div class="report-workspace-controls">'+scopeFilters+pageControls()+'</div>'+
+    '<details class="report-policy"><summary>查看报送口径</summary>'+policy+'</details>';
+  return heading('经营月报','一网点、一自然月、一份当前有效数据。')+toolbar+
     (partner&&!ui.shop?notice('请选择要填报的网点。下方可查看本月的已有记录。',true):'')+
-    notice('按总部公布的期限报送，逾期仍可补报。收入含税与退款归属待集团财务确认。',true)+editor+
+    (partner?policy:'')+editor+
     (partner&&scoped?`<div class="version-summary"><div><small>正式口径</small><b>${cur?'当前有效版本 · V'+cur.version:'当前无有效审核版本'}</b></div><div><small>提交进度</small><b>${last?'最新提交版本 · V'+last.version:'尚未提交'}</b>${last?chip(last.status):''}</div></div>`:'')+
-    pageControls()+rs.map(r=>reportCard(r)).join('')+(rs.length?'':collectionEmpty('本月暂无报表记录。'));
+    (partner?pageControls()+rs.map(r=>reportCard(r)).join(''):recordWorkspace({
+      key:'reports',rows:rs,escape:esc,detail:reportCard,
+      describe:r=>({title:r.outletName||name(r.outlet),subtitle:r.month+' · V'+r.version,status:chip(r.revoked?'revoked':r.status)})
+    }))+(rs.length?'':collectionEmpty('本月暂无报表记录。'));
 }
 function mapFields(){return `<div class="mapbox">${I('pin')}<small>主动采集位置 · 不进行持续定位</small></div><div class="actions">${config.devLoginEnabled?button('选择开发模拟坐标','coordinates'):''}${button('主动获取浏览器定位','gps')}</div><details><summary>手动录入已核实地图位置（不能代替现场 GPS）</summary><div class="form-grid">${field('manualLat','GCJ-02 纬度','','number','min="-90" max="90" step="any"')}${field('manualLng','GCJ-02 经度','','number','min="-180" max="180" step="any"')}</div>${button('确认手动位置','manual-coordinates')}</details><small id="coordsLabel">未选位置</small><label class="field">现场照片（JPEG / PNG / WebP，最大2MB）<input id="photo" type="file" accept="image/png,image/jpeg,image/webp"></label><small id="photoLabel">尚未上传</small>`}
 const locationEvidence=new WeakMap();
@@ -787,7 +796,13 @@ function requestCard(r,withHistory=false){
  const guidance=progress?notice(progress.description+(progress.month?' 账期 '+progress.month+'。':'')):'';
  const creditBill=progress?.billId&&canReadBillingLedger()?button('查看原抵扣账单','billing-detail',{id:progress.billId}):'';
  const title=r.type==='accountChange'&&r.data?.change==='mobile'?'变更登记手机号':reqNames[r.type]||r.type;return `<section class="record"><div class="record-top"><div><h3>${esc(title)}</h3><small>${esc(r.id)} · ${esc(r.data?.name||name(r.outlet))}</small></div>${badge}</div>${guidance}${creditBill}${Object.entries(r.data||{}).filter(([k])=>!['coords','photo','attachments','change'].includes(k)).map(([k,val])=>pair(({reason:'申请原因',address:'地址',name:'名称',from:'开始日期',to:'结束日期',locationStatus:'位置核验',countryCode:'国家或地区代码',province:'省',city:'城市',district:'区县',opening:'预计开业',phone:'联系电话',note:'说明',managerName:'申请新负责人',mobile:'申请新手机号',evidenceReference:'核验材料索引'}[k]||k),typeof val==='object'?JSON.stringify(val):labels[val]||val)).join('')}${r.publicNote?pair('申请人可见说明',r.publicNote):''}${r.internalReviewNote?pair('总部内部审批意见',r.internalReviewNote):''}${r.financeReviewNote?pair('财务内部复核备注',r.financeReviewNote):''}${assignmentNotice(r,r.type==="reportRevoke"?"review.revoke":"review.request")}${canReviewRequest(r)?form(r.type==='reportRevoke'?'review.revoke':'review.request',field('id','',r.id,'hidden')+select('decision','处理决定',[['approve','审批通过'],['return','退回'],...(r.type==='reportRevoke'?[]:[['supplement','要求补充']])])+area('note','内部审批意见（退回或补件必填）','','maxlength="800"')+area('publicNote','申请人可见处理说明（选填）','','maxlength="800"')+submit('记录审批结果')):''}${own()&&r.type!=='reportRevoke'&&['returned','supplement'].includes(r.status)?form('request.supplement',field('id','',r.id,'hidden')+area('note','补充解释 / 证明说明')+submit('重新提交补充资料')):''}${withHistory?approval.mount('requests',r.id):approval.trigger('requests',r.id)}</section>`}
-function requests(){let t=ui.requestType;return heading('业务申请与审批','提交、核验、审批、结果通知，保持同一条业务记录。')+pageControls()+(own()?panel('发起申请',select('requestType','申请类型',Object.entries(reqNames).filter(([k])=>!['reportRevoke','outletRecheck'].includes(k)),t,'data-filter="requestType"')+form('request.submit',field('type','',t,'hidden')+(t==='newOutlet'?field('name','网点名称','','text','required')+field('countryCode','国家或地区代码（选填）','','text','maxlength="2" pattern="[A-Za-z]{2}" placeholder="留空为中国大陆，例如境外填写 SG"')+`<div class="form-grid">${field('province','省（可留空）','','text')}${field('city','城市（可留空）','','text')}</div>`+field('district','区县（可留空）','','text')+field('address','实际地址','','text','required')+field('phone','联系电话（选填）','','tel')+field('opening','预计开业日期（选填）','','date')+mapFields():writeOutletSelect('关联网点')+(t==='pauseFee'?field('from','暂停开始','2026-11-20','date','required')+field('to','暂停结束','2026-11-30','date','required'):t==='locationChange'?field('address','申请新地址','','text','required')+mapFields():t==='enrollment'?select('applicable','招生业务适用性',[['true','适用'],['false','不适用']]):t==='statusChange'?select('status','新状态',[['paused','暂停营业'],['open','恢复营业'],['closed','关闭']])+field('effectiveDate','生效日期','2026-11-18','date','required'):t==='exemptException'?field('month','原免报月份','2026-10','month','required'):field('managerName','新负责人','','text','required')+field('mobile','新手机号','','tel','required')+field('evidenceReference','身份核验材料编号 / 受控档案位置（如适用）','','text','maxlength="500"')))+area('reason','申请说明与依据')+submit('提交申请'))):'') +((state.requests||[]).slice().reverse().map(r=>requestCard(r)).join('')||collectionEmpty('暂无业务申请记录。'))+notice('新增网点、位置变更与历史网点补审由总管理员直审；停费批准只进入待财务核算；招生适用性生效、免报财务例外、换绑核验等细则未确定时保留待集团确认。')}
+function requests(){
+ const t=ui.requestType, rows=(state.requests||[]).slice().reverse();
+ const records=own()?rows.map(r=>requestCard(r)).join(''):recordWorkspace({
+  key:'requests',rows,escape:esc,detail:r=>requestCard(r),
+  describe:r=>({title:reqNames[r.type]||r.type,subtitle:r.data?.name||name(r.outlet),status:chip(r.status)})
+ });
+ return heading('业务申请与审批','提交、核验、审批、结果通知，保持同一条业务记录。')+pageControls()+(own()?panel('发起申请',select('requestType','申请类型',Object.entries(reqNames).filter(([k])=>!['reportRevoke','outletRecheck'].includes(k)),t,'data-filter="requestType"')+form('request.submit',field('type','',t,'hidden')+(t==='newOutlet'?field('name','网点名称','','text','required')+field('countryCode','国家或地区代码（选填）','','text','maxlength="2" pattern="[A-Za-z]{2}" placeholder="留空为中国大陆，例如境外填写 SG"')+`<div class="form-grid">${field('province','省（可留空）','','text')}${field('city','城市（可留空）','','text')}</div>`+field('district','区县（可留空）','','text')+field('address','实际地址','','text','required')+field('phone','联系电话（选填）','','tel')+field('opening','预计开业日期（选填）','','date')+mapFields():writeOutletSelect('关联网点')+(t==='pauseFee'?field('from','暂停开始','2026-11-20','date','required')+field('to','暂停结束','2026-11-30','date','required'):t==='locationChange'?field('address','申请新地址','','text','required')+mapFields():t==='enrollment'?select('applicable','招生业务适用性',[['true','适用'],['false','不适用']]):t==='statusChange'?select('status','新状态',[['paused','暂停营业'],['open','恢复营业'],['closed','关闭']])+field('effectiveDate','生效日期','2026-11-18','date','required'):t==='exemptException'?field('month','原免报月份','2026-10','month','required'):field('managerName','新负责人','','text','required')+field('mobile','新手机号','','tel','required')+field('evidenceReference','身份核验材料编号 / 受控档案位置（如适用）','','text','maxlength="500"')))+area('reason','申请说明与依据')+submit('提交申请'))):'') +(records||collectionEmpty('暂无业务申请记录。'))+notice('新增网点、位置变更与历史网点补审由总管理员直审；停费批准只进入待财务核算；招生适用性生效、免报财务例外、换绑核验等细则未确定时保留待集团确认。')}
 function verificationReview(id,isRequest=false){
   return form('location.review',field('id','',id,'hidden')+select('decision','核验结论',[['approve','核验通过'],['exception','异常，要求解释证明']])+area('note','人工核验依据')+area('publicNote',isRequest?'申请人可见处理说明（选填）':'用户可见处理说明（选填）','','maxlength="800"')+submit('记录位置核验'));
 }
@@ -797,10 +812,16 @@ function locations(){
  const showingRequests=pageCollection()==='requests';
  const requests=state.requests||[];
  const verifications=state.verifications||[];
- const mainRows=showingRequests?requests.map(r=>requestLocationCard(r)):verifications.slice().reverse().map(r=>verificationCard(r));
+ const rows=showingRequests?requests:verifications.slice().reverse();
+ const detail=showingRequests?r=>requestLocationCard(r):r=>verificationCard(r);
+ const list=own()?rows.map(detail).join(''):recordWorkspace({
+  key:'locations',rows,escape:esc,detail,
+  describe:r=>({title:r.outletName||r.data?.name||name(r.outlet),subtitle:r.month||r.id,
+    status:chip(showingRequests?r.data?.locationStatus||r.status:r.status)})
+ });
  const related=!showingRequests&&showRelatedCollections()&&requests.length
   ? '<section aria-label="待处理的位置申请"><h2 class="section-title">待处理的位置申请</h2>'+requests.map(r=>requestLocationCard(r)).join('')+'</section>' : '';
- return heading('位置核验','主动提交位置与现场照片，由专岗完成人工核验。')+pageControls()+notice('手动选点与现场 GPS 分开留痕；只有坐标系明确且已确认基准后才计算偏差。未配置阈值时保持待人工核验，系统不自动判定通过。',true)+(session.actor==='location'?panel('确认网点位置基准',form('location.baseline.confirm',writeOutletSelect('确认网点')+notice('请填写经核验的 GCJ-02 基准坐标及受控材料编号。浏览器 GPS 原始数据为 WGS-84，不能直接标记为 GCJ-02。',true)+`<div class="form-grid">${field('latitude','GCJ-02 纬度','','number','required min="-90" max="90" step="any"')}${field('longitude','GCJ-02 经度','','number','required min="-180" max="180" step="any"')}</div>`+field('reference','核验材料 / 地图基准来源','','text','required')+area('reason','确认依据')+submit('记录已确认位置基准'))):'')+(own()?panel('提交月度核验',form('location.submit',writeOutletSelect('核验网点')+field('month','核验月份',state.today.slice(0,7),'month','required')+field('address','当前实际经营地址','','text','required')+mapFields()+area('explanation','异常解释 / 证明说明（如适用）','','maxlength="1000"')+submit('提交核验资料'))):'')+related+(mainRows.join('')||collectionEmpty(showingRequests?'暂无位置相关申请记录。':'暂无月度位置核验记录。'));}
+ return heading('位置核验','主动提交位置与现场照片，由专岗完成人工核验。')+pageControls()+notice('手动选点与现场 GPS 分开留痕；只有坐标系明确且已确认基准后才计算偏差。未配置阈值时保持待人工核验，系统不自动判定通过。',true)+(session.actor==='location'?panel('确认网点位置基准',form('location.baseline.confirm',writeOutletSelect('确认网点')+notice('请填写经核验的 GCJ-02 基准坐标及受控材料编号。浏览器 GPS 原始数据为 WGS-84，不能直接标记为 GCJ-02。',true)+`<div class="form-grid">${field('latitude','GCJ-02 纬度','','number','required min="-90" max="90" step="any"')}${field('longitude','GCJ-02 经度','','number','required min="-180" max="180" step="any"')}</div>`+field('reference','核验材料 / 地图基准来源','','text','required')+area('reason','确认依据')+submit('记录已确认位置基准'))):'')+(own()?panel('提交月度核验',form('location.submit',writeOutletSelect('核验网点')+field('month','核验月份',state.today.slice(0,7),'month','required')+field('address','当前实际经营地址','','text','required')+mapFields()+area('explanation','异常解释 / 证明说明（如适用）','','maxlength="1000"')+submit('提交核验资料'))):'')+related+(list||collectionEmpty(showingRequests?'暂无位置相关申请记录。':'暂无月度位置核验记录。'));}
 function billing(){
  const paymentVisible=canReadBillingLedger(),selected=pageCollection(),rows=state.bills||[];
  const showRelated=showRelatedCollections();
@@ -1023,6 +1044,7 @@ async function exportData(format){
   download(result.blob,'九盈英才_经营报告.'+format,result.type);
   toast('已下载经营报告');
 }
+document.addEventListener('click',handleRecordWorkspaceClick);
 document.addEventListener('click',async e=>{const link=e.target.closest('[data-task-link]');
 if(link&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
   ui.queueReturn={hash:location.hash,position:window.scrollY};

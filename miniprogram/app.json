@@ -33,13 +33,13 @@
     "navigationBarTitleText": "九盈英才",
     "navigationBarBackgroundColor": "#ffffff",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#f3f6fb",
+    "backgroundColor": "#f4f5f7",
     "enablePullDownRefresh": false
   },
   "tabBar": {
     "custom": true,
-    "color": "#4f627c",
-    "selectedColor": "#1555c0",
+    "color": "#53637a",
+    "selectedColor": "#175cd3",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [

@@ -43,7 +43,7 @@
   border-radius: var(--radius-card);
   margin: var(--space-lg) 0;
   border: 1rpx solid var(--border);
-  box-shadow: 0 5rpx 18rpx var(--panel-shadow);
+  box-shadow: 0 2rpx 8rpx var(--panel-shadow);
   word-wrap: break-word;
   overflow-wrap: anywhere;
 }
@@ -181,8 +181,9 @@
 }
 
 .notice {
-  padding: var(--space-lg);
-  background: var(--brand-soft);
+  padding: var(--space-md) var(--space-lg);
+  border: 1rpx solid var(--border);
+  background: var(--surface-muted);
   border-radius: var(--radius-control);
   font-size: var(--font-caption);
   color: var(--brand-deep);
@@ -274,8 +275,8 @@ button.pill:not([size="mini"]) {
 
 .pill.active {
   background: var(--brand-soft);
-  border-color: var(--brand);
-  color: var(--brand-deep);
+  border-color: var(--brand-line);
+  color: var(--brand);
   font-weight: 650;
 }
 

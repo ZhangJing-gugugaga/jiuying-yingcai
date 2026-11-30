@@ -187,8 +187,11 @@ async function run() {
     assert.equal(await page.locator('.nav [data-page="team"]').count(),1);
     await reportLink.click();
     const reviewedRecord=page.locator('.report-record').filter({hasText:'株洲示范网点B'}).filter({hasText:/V2/});
+    const reviewedChoice=page.locator('.record-choice').filter({hasText:'株洲示范网点B'}).filter({hasText:/V2/});
+    await reviewedChoice.click();
     await reviewedRecord.waitFor();
     await page.setViewportSize({width:320,height:844});
+    await page.locator('[data-record-back]').waitFor();
     const noteLayout=await reviewedRecord.locator('.report-note-value').evaluate(element=>({
       text:element.textContent, width:element.clientWidth, scrollWidth:element.scrollWidth,
       whitespace:getComputedStyle(element).whiteSpace,

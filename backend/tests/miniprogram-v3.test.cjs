@@ -653,7 +653,7 @@ test('visitor entry opens published organization and services, with published ne
  await publish('brand','隔离未发布介绍',updated,false);
  await publish('news','隔离已发布动态',null,true);
  await publish('cases','隔离未发布案例',null,false);
- for(let slot=1;slot<=5;slot++)await api.command('content.service.save',{
+ for(let slot=1;slot<=6;slot++)await api.command('content.service.save',{
   slot,title:'隔离业务'+slot,summary:'独立样例摘要'+slot,body:'独立样例正文'+slot,imageId:slot===1?initial:null,published:true,reason:'隔离业务验收'
  });
  const login=page('login');
@@ -691,7 +691,7 @@ test('visitor entry opens published organization and services, with published ne
  await home.onShow();
  assert.ok(home.data.groupIntro.coverPath);
  assert.deepEqual(downloads.slice(countBeforeRefresh).map(x=>new URL(x.url).pathname),['/api/files/'+initial]);
- assert.deepEqual(home.data.publishedServices.map(x=>x.title),['隔离业务1','隔离业务2','隔离业务3','隔离业务4','隔离业务5']);
+ assert.deepEqual(home.data.publishedServices.map(x=>x.title),['隔离业务1','隔离业务2','隔离业务3','隔离业务4','隔离业务5','隔离业务6']);
  assert.ok(!calls.some(x=>/collections\/(?:outlets|accounts)|\/api\/dashboard/.test(x.url||'')));
  assert.doesNotMatch(JSON.stringify(home.data),/隔离未发布/);
  const news=page('discover',{section:'news'});await news.onShow();

@@ -1,5 +1,10 @@
-<view class="page compact">
+<view class="page compact enroll-page">
   <view class="title">学员报名</view>
+  <view class="enroll-progress" aria-label="报名步骤">
+    <text class="{{step==='outlet' ? 'selected' : ''}}">1 选择网点</text>
+    <text class="{{step!=='outlet' && !selectedCourse ? 'selected' : ''}}">2 选择课程</text>
+    <text class="{{selectedCourse ? 'selected' : ''}}">3 填写材料</text>
+  </view>
   <view wx:if="{{loading}}" class="loading">正在加载，请稍候…</view>
   <view wx:if="{{error}}" class="error">{{error}}<button class="link top-gap" bindtap="refresh">重试</button></view>
 
